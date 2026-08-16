@@ -23,7 +23,14 @@ const initialConfig = {
   positiveKeywords:
     "acquista, compra, prenota, seleziona, biglietti, abbonamento, procedi, continua, avanti, aggiungi, carrello",
   negativeKeywords:
-    "disponibilita terminata, non disponibile, esaurito, sold out, terminata, conferma ordine, conferma acquisto, captcha, verifica, cvv, cvc, otp, 3-d secure"
+    "disponibilita terminata, non disponibile, esaurito, sold out, terminata, conferma ordine, conferma acquisto, captcha, verifica, cvv, cvc, otp, 3-d secure",
+  autoCheckout: false,
+  bypassConfirmation: false,
+  cardNumber: "",
+  cardExpiry: "",
+  cardCvv: "",
+  cardName: "",
+  cardEmail: ""
 };
 
 chrome.runtime.onInstalled.addListener(async () => {
@@ -44,14 +51,19 @@ chrome.tabs.onUpdated.addListener(async (tabId, changeInfo) => {
   const state = await getState();
   if (!state.runStarted || state.activeTabId !== tabId) return;
 
+  const config = await getConfig();
   const result = await sendToTab(tabId, {
     type: "RUN_FAST_BUY",
-    config: await getConfig()
+    config
   }).catch((error) => ({ ok: false, error: String(error?.message || error) }));
 
   await setState({
     ...(await getState()),
-    lastStatus: result?.clicked ? "azione eseguita, completa tu checkout" : "monitoraggio attivo",
+    lastStatus: result?.clicked 
+      ? config.autoCheckout 
+        ? "dati carta compilati: verifica e conferma"
+        : "azione eseguita, completa tu checkout"
+      : "monitoraggio attivo",
     lastAction: result?.action || null,
     lastError: result?.error || null
   });
@@ -129,7 +141,11 @@ async function startFastBuy(configPatch) {
 
   await setState({
     ...(await getState()),
-    lastStatus: result?.clicked ? "azione eseguita, completa tu checkout" : "monitoraggio avviato",
+    lastStatus: result?.clicked 
+      ? config.autoCheckout 
+        ? "dati carta compilati: verifica e conferma"
+        : "azione eseguita, completa tu checkout"
+      : "monitoraggio avviato",
     lastAction: result?.action || null,
     lastError: result?.error || null
   });
@@ -137,7 +153,9 @@ async function startFastBuy(configPatch) {
   await notify(
     "FastBuyTicket avviato",
     result?.clicked
-      ? "Sto proseguendo nei passaggi sicuri. Completa tu pagamento, CAPTCHA e conferma finale."
+      ? config.autoCheckout 
+        ? "Dati carta compilati automaticamente. Verifica e conferma il pagamento."
+        : "Sto proseguendo nei passaggi sicuri. Completa tu pagamento, CAPTCHA e conferma finale."
       : "Sto monitorando la pagina del biglietto."
   );
 
@@ -159,6 +177,12 @@ function normalizeConfig(config) {
   next.quantity = Math.max(1, Math.min(10, Number.parseInt(next.quantity, 10) || 1));
   next.mode = next.mode === "open-only" ? "open-only" : "assist";
   next.scanMinutes = Math.max(1, Math.min(30, Number.parseInt(next.scanMinutes, 10) || 10));
+  next.autoCheckout = Boolean(next.autoCheckout);
+  next.cardNumber = String(next.cardNumber || "").trim();
+  next.cardExpiry = String(next.cardExpiry || "").trim();
+  next.cardCvv = String(next.cardCvv || "").trim();
+  next.cardName = String(next.cardName || "").trim();
+  next.cardEmail = String(next.cardEmail || "").trim();
   return next;
 }
 

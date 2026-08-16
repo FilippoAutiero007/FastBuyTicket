@@ -7,6 +7,7 @@ let scanDeadline = 0;
 let lastClickAt = 0;
 let safeClickCount = 0;
 const clickedSignatures = new Set();
+let currentConfig = null;
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   Promise.resolve(handleMessage(message))
@@ -32,6 +33,8 @@ async function handleMessage(message) {
 
 function runFastBuy(config) {
   const safeConfig = normalizeConfig(config);
+  currentConfig = safeConfig;
+  
   if (!isCiaoticketsPage()) {
     return { ok: false, clicked: false, error: "Questa pagina non e Ciaotickets." };
   }
@@ -44,6 +47,13 @@ function runFastBuy(config) {
   }
 
   fillQuantity(safeConfig.quantity);
+
+  if (safeConfig.autoCheckout) {
+    const paymentFilled = fillPaymentFields(safeConfig);
+    if (paymentFilled) {
+      setTimeout(() => clickBestCandidate(safeConfig), 500);
+    }
+  }
 
   if (safeConfig.mode === "open-only") {
     stopScanner();
@@ -83,7 +93,7 @@ function clickBestCandidate(config) {
     return { ok: true, clicked: false, action: "attesa breve tra click" };
   }
 
-  if (looksLikeProtectedStep()) {
+  if (looksLikeProtectedStep() && !config?.autoCheckout) {
     stopScanner();
     return { ok: true, clicked: false, action: "checkout protetto: intervento umano" };
   }
@@ -181,6 +191,74 @@ function fillQuantity(quantity) {
   }
 }
 
+function fillPaymentFields(config) {
+  if (!config.autoCheckout) return false;
+  
+  let filled = false;
+
+  const cardNumberFields = document.querySelectorAll(
+    "input[name*='card' i][name*='number' i], input[id*='card' i][id*='number' i], input[autocomplete='cc-number'], input[name*='numero' i][name*='carta' i]"
+  );
+  for (const field of cardNumberFields) {
+    if (isVisible(field) && !isDisabled(field) && config.cardNumber) {
+      setInputValue(field, config.cardNumber.replace(/\s/g, ""));
+      filled = true;
+    }
+  }
+
+  const expiryFields = document.querySelectorAll(
+    "input[name*='exp' i], input[id*='exp' i], input[autocomplete='cc-exp'], input[name*='scadenza' i], input[placeholder*='mm' i]"
+  );
+  for (const field of expiryFields) {
+    if (isVisible(field) && !isDisabled(field) && config.cardExpiry) {
+      setInputValue(field, config.cardExpiry);
+      filled = true;
+    }
+  }
+
+  const cvvFields = document.querySelectorAll(
+    "input[name*='cvv' i], input[name*='cvc' i], input[id*='cvv' i], input[id*='cvc' i], input[autocomplete='cc-csc'], input[type='password']"
+  );
+  for (const field of cvvFields) {
+    if (isVisible(field) && !isDisabled(field) && config.cardCvv) {
+      setInputValue(field, config.cardCvv);
+      filled = true;
+    }
+  }
+
+  const nameFields = document.querySelectorAll(
+    "input[name*='name' i][name*='card' i], input[id*='name' i][id*='card' i], input[autocomplete='cc-name'], input[name*='titolare' i]"
+  );
+  for (const field of nameFields) {
+    if (isVisible(field) && !isDisabled(field) && config.cardName) {
+      setInputValue(field, config.cardName);
+      filled = true;
+    }
+  }
+
+  const emailFields = document.querySelectorAll(
+    "input[type='email'], input[name*='email' i], input[autocomplete='email']"
+  );
+  for (const field of emailFields) {
+    if (isVisible(field) && !isDisabled(field) && config.cardEmail) {
+      setInputValue(field, config.cardEmail);
+      filled = true;
+    }
+  }
+
+  return filled;
+}
+
+function setInputValue(field, value) {
+  const nativeInputValueSetter = Object.getOwnPropertyDescriptor(
+    window.HTMLInputElement.prototype, "value"
+  ).set;
+  nativeInputValueSetter.call(field, value);
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+  field.dispatchEvent(new Event("change", { bubbles: true }));
+  field.dispatchEvent(new Event("blur", { bubbles: true }));
+}
+
 function looksLikeProtectedStep() {
   if (document.querySelector("iframe[src*='captcha'], iframe[src*='recaptcha'], .g-recaptcha")) return true;
 
@@ -217,7 +295,13 @@ function normalizeConfig(config) {
     mode: config?.mode === "open-only" ? "open-only" : "assist",
     scanMinutes: Math.max(1, Math.min(30, Number.parseInt(config?.scanMinutes, 10) || 10)),
     positiveKeywords: config?.positiveKeywords || "",
-    negativeKeywords: config?.negativeKeywords || ""
+    negativeKeywords: config?.negativeKeywords || "",
+    autoCheckout: Boolean(config?.autoCheckout),
+    cardNumber: String(config?.cardNumber || "").trim(),
+    cardExpiry: String(config?.cardExpiry || "").trim(),
+    cardCvv: String(config?.cardCvv || "").trim(),
+    cardName: String(config?.cardName || "").trim(),
+    cardEmail: String(config?.cardEmail || "").trim()
   };
 }
 

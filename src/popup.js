@@ -1,4 +1,8 @@
-const fields = ["ticketUrl", "label", "quantity", "mode", "scanMinutes", "positiveKeywords", "negativeKeywords"];
+const fields = [
+  "ticketUrl", "label", "quantity", "mode", "scanMinutes",
+  "positiveKeywords", "negativeKeywords",
+  "autoCheckout", "bypassConfirmation", "cardNumber", "cardExpiry", "cardCvv", "cardName", "cardEmail"
+];
 
 document.addEventListener("DOMContentLoaded", async () => {
   document.getElementById("start").addEventListener("click", start);
@@ -35,7 +39,13 @@ async function render() {
 
   for (const id of fields) {
     const element = document.getElementById(id);
-    if (document.activeElement !== element) element.value = config[id] ?? "";
+    if (document.activeElement === element) continue;
+    
+    if (element.type === "checkbox") {
+      element.checked = config[id] ?? false;
+    } else {
+      element.value = config[id] ?? "";
+    }
   }
 
   document.getElementById("status").textContent = state.lastStatus || "in attesa";
@@ -45,7 +55,16 @@ async function render() {
 }
 
 function readConfig() {
-  return Object.fromEntries(fields.map((id) => [id, document.getElementById(id).value]));
+  const config = {};
+  for (const id of fields) {
+    const element = document.getElementById(id);
+    if (element.type === "checkbox") {
+      config[id] = element.checked;
+    } else {
+      config[id] = element.value;
+    }
+  }
+  return config;
 }
 
 function showMessage(text) {

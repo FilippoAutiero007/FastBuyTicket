@@ -51,6 +51,40 @@
         </label>
       </details>
 
+      <details id="paymentSection">
+        <summary>Dati Carta (pagamento automatico)</summary>
+        <label>
+          <input type="checkbox" id="autoCheckout" />
+          Abilita pagamento automatico
+        </label>
+        <label class="warning">
+          <input type="checkbox" id="bypassConfirmation" />
+          Bypass conferma finale (100% automatico)
+        </label>
+        <label>
+          Numero Carta
+          <input id="cardNumber" type="text" placeholder="1234 5678 9012 3456" autocomplete="cc-number" />
+        </label>
+        <div class="grid">
+          <label>
+            Scadenza
+            <input id="cardExpiry" type="text" placeholder="MM/AA" autocomplete="cc-exp" />
+          </label>
+          <label>
+            CVV
+            <input id="cardCvv" type="password" placeholder="123" autocomplete="cc-csc" />
+          </label>
+        </div>
+        <label>
+          Nome Titolare
+          <input id="cardName" type="text" placeholder="Mario Rossi" autocomplete="cc-name" />
+        </label>
+        <label>
+          Email (per conferma)
+          <input id="cardEmail" type="email" placeholder="email@esempio.com" autocomplete="email" />
+        </label>
+      </details>
+
       <dl>
         <div>
           <dt>Stato</dt>
