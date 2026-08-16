@@ -21,9 +21,9 @@ const initialConfig = {
   mode: "assist",
   scanMinutes: 10,
   positiveKeywords:
-    "acquista, compra, prenota, seleziona, biglietti, abbonamento, procedi, continua, avanti, aggiungi",
+    "acquista, compra, prenota, seleziona, biglietti, abbonamento, procedi, continua, avanti, aggiungi, carrello",
   negativeKeywords:
-    "disponibilita terminata, non disponibile, esaurito, sold out, terminata, pagamento, conferma ordine, captcha, verifica, cvv, cvc, otp, 3-d secure"
+    "disponibilita terminata, non disponibile, esaurito, sold out, terminata, conferma ordine, conferma acquisto, captcha, verifica, cvv, cvc, otp, 3-d secure"
 };
 
 chrome.runtime.onInstalled.addListener(async () => {
@@ -137,7 +137,7 @@ async function startFastBuy(configPatch) {
   await notify(
     "FastBuyTicket avviato",
     result?.clicked
-      ? "Ho premuto il primo pulsante utile. Controlla pagamento, CAPTCHA e conferma finale."
+      ? "Sto proseguendo nei passaggi sicuri. Completa tu pagamento, CAPTCHA e conferma finale."
       : "Sto monitorando la pagina del biglietto."
   );
 

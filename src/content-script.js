@@ -1,6 +1,12 @@
+const MAX_SAFE_CLICKS = 8;
+const CLICK_DELAY_MS = 700;
+
 let observer = null;
-let clicked = false;
+let intervalId = null;
 let scanDeadline = 0;
+let lastClickAt = 0;
+let safeClickCount = 0;
+const clickedSignatures = new Set();
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   Promise.resolve(handleMessage(message))
@@ -33,56 +39,77 @@ function runFastBuy(config) {
   scanDeadline = Date.now() + safeConfig.scanMinutes * 60 * 1000;
 
   if (isQueuePage()) {
+    stopScanner();
     return { ok: true, clicked: false, action: "Queue-it rilevata: attendo il turno senza aggirarla" };
   }
 
   fillQuantity(safeConfig.quantity);
 
   if (safeConfig.mode === "open-only") {
+    stopScanner();
     return { ok: true, clicked: false, action: "pagina aperta" };
   }
 
   const immediate = clickBestCandidate(safeConfig);
-  if (immediate.clicked) return immediate;
-
   startScanner(safeConfig);
-  return { ok: true, clicked: false, action: "scanner attivo" };
+  return immediate.clicked ? immediate : { ok: true, clicked: false, action: "scanner Ciaotickets attivo" };
 }
 
 function startScanner(config) {
   stopScanner();
-  observer = new MutationObserver(() => {
-    if (clicked || Date.now() > scanDeadline) {
+  const tick = () => {
+    if (Date.now() > scanDeadline || safeClickCount >= MAX_SAFE_CLICKS) {
       stopScanner();
       return;
     }
+    fillQuantity(config.quantity);
     clickBestCandidate(config);
-  });
+  };
+
+  observer = new MutationObserver(tick);
   observer.observe(document.documentElement, { childList: true, subtree: true, attributes: true });
+  intervalId = window.setInterval(tick, 900);
 }
 
 function stopScanner() {
   if (observer) observer.disconnect();
+  if (intervalId) window.clearInterval(intervalId);
   observer = null;
+  intervalId = null;
 }
 
 function clickBestCandidate(config) {
-  if (clicked) return { ok: true, clicked: false, action: "gia eseguito" };
-  if (looksLikeProtectedStep()) return { ok: true, clicked: false, action: "step protetto: intervento umano" };
+  if (Date.now() - lastClickAt < CLICK_DELAY_MS) {
+    return { ok: true, clicked: false, action: "attesa breve tra click" };
+  }
+
+  if (looksLikeProtectedStep()) {
+    stopScanner();
+    return { ok: true, clicked: false, action: "checkout protetto: intervento umano" };
+  }
 
   const candidate = getBestCandidate(config);
   if (!candidate) return { ok: true, clicked: false, action: "nessun pulsante utile trovato" };
 
-  clicked = true;
-  stopScanner();
+  const signature = getElementSignature(candidate.element, candidate.text, candidate.href);
+  if (clickedSignatures.has(signature)) {
+    return { ok: true, clicked: false, action: "pulsante gia premuto" };
+  }
+
+  clickedSignatures.add(signature);
+  safeClickCount += 1;
+  lastClickAt = Date.now();
+
   candidate.element.removeAttribute("target");
   candidate.element.scrollIntoView({ block: "center", inline: "center" });
+  candidate.element.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, view: window }));
+  candidate.element.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, cancelable: true, view: window }));
   candidate.element.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window }));
 
   return {
     ok: true,
     clicked: true,
-    action: `click: ${candidate.text || candidate.href || candidate.element.tagName.toLowerCase()}`
+    action: `click ${safeClickCount}/${MAX_SAFE_CLICKS}: ${candidate.text || candidate.href || candidate.element.tagName.toLowerCase()}`
   };
 }
 
@@ -104,7 +131,8 @@ function getBestCandidate(config) {
   const scored = elements
     .map((element) => {
       const text = getElementText(element);
-      return { element, text, href: element.href || element.getAttribute("href") || "", score: scoreElement(element, text, positives, negatives) };
+      const href = element.href || element.getAttribute("href") || "";
+      return { element, text, href, score: scoreElement(element, text, href, positives, negatives) };
     })
     .filter((candidate) => candidate.score > 0)
     .sort((a, b) => b.score - a.score);
@@ -112,19 +140,32 @@ function getBestCandidate(config) {
   return scored[0] || null;
 }
 
-function scoreElement(element, text, positives, negatives) {
+function scoreElement(element, text, href, positives, negatives) {
   if (!isVisible(element) || isDisabled(element)) return 0;
+  if (isProtectedActionText(text)) return 0;
   if (negatives.some((keyword) => text.includes(keyword))) return 0;
 
-  const href = normalizeText(element.href || element.getAttribute("href") || "");
+  const normalizedHref = normalizeText(href);
   let score = 0;
+
+  if (text === "acquista") score += 12;
+  if (text.includes("acquista")) score += 10;
+  if (text.includes("aggiungi")) score += 9;
+  if (text.includes("seleziona")) score += 8;
+  if (text.includes("continua")) score += 7;
+  if (text.includes("procedi")) score += 6;
+  if (text.includes("avanti")) score += 5;
+  if (normalizedHref.includes("queue-it")) score += 12;
+  if (normalizedHref.includes("shop.ciaotickets.com")) score += 5;
+
   for (const keyword of positives) {
-    if (text.includes(keyword)) score += 4;
-    if (href.includes(keyword)) score += 2;
+    if (text.includes(keyword)) score += 3;
+    if (normalizedHref.includes(keyword)) score += 1;
   }
+
   if (element.tagName === "A" && href) score += 1;
   if (element.tagName === "BUTTON") score += 1;
-  return score >= 4 ? score : 0;
+  return score >= 5 ? score : 0;
 }
 
 function fillQuantity(quantity) {
@@ -132,7 +173,7 @@ function fillQuantity(quantity) {
   for (const field of fields) {
     if (!isVisible(field) || isDisabled(field)) continue;
     const label = getNearbyText(field);
-    if (!/(quantita|qty|quantity|numero|biglietti|tickets)/i.test(label)) continue;
+    if (!/(quantita|qty|quantity|numero|biglietti|tickets|titoli|posti)/i.test(label)) continue;
 
     field.value = String(quantity);
     field.dispatchEvent(new Event("input", { bubbles: true }));
@@ -141,24 +182,33 @@ function fillQuantity(quantity) {
 }
 
 function looksLikeProtectedStep() {
-  const pageText = normalizeText(document.body?.innerText || "");
-  const protectedWords = [
-    "captcha",
-    "recaptcha",
-    "3-d secure",
-    "3d secure",
-    "otp",
-    "cvv",
-    "cvc",
-    "pagamento",
-    "payment",
+  if (document.querySelector("iframe[src*='captcha'], iframe[src*='recaptcha'], .g-recaptcha")) return true;
+
+  const sensitiveFields = Array.from(
+    document.querySelectorAll(
+      "input[name*='cvv' i], input[id*='cvv' i], input[name*='cvc' i], input[id*='cvc' i], input[name*='otp' i], input[id*='otp' i], input[autocomplete='cc-csc'], input[autocomplete='cc-number']"
+    )
+  );
+  if (sensitiveFields.some((field) => isVisible(field))) return true;
+
+  const visibleActions = Array.from(document.querySelectorAll("button, input[type='button'], input[type='submit'], [role='button']"))
+    .filter((element) => isVisible(element))
+    .map((element) => getElementText(element));
+
+  return visibleActions.some(isProtectedActionText);
+}
+
+function isProtectedActionText(text) {
+  return [
     "paga",
-    "carta di credito",
+    "pagamento",
+    "procedi al pagamento",
     "conferma ordine",
     "conferma acquisto",
-    "place order"
-  ];
-  return protectedWords.some((word) => pageText.includes(normalizeText(word)));
+    "place order",
+    "pay",
+    "complete purchase"
+  ].some((word) => text.includes(word));
 }
 
 function normalizeConfig(config) {
@@ -194,6 +244,17 @@ function getNearbyText(element) {
   return [id, element.closest("label")?.innerText, element.parentElement?.innerText, element.getAttribute("name")]
     .filter(Boolean)
     .join(" ");
+}
+
+function getElementSignature(element, text, href) {
+  const rect = element.getBoundingClientRect();
+  return [
+    element.tagName,
+    text,
+    href,
+    Math.round(rect.top + window.scrollY),
+    Math.round(rect.left + window.scrollX)
+  ].join("|");
 }
 
 function normalizeText(value) {

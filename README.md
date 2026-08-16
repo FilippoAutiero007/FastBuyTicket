@@ -2,7 +2,7 @@
 
 Estensione Chrome MV3 specifica per Ciaotickets.
 
-FastBuyTicket apre rapidamente un link Ciaotickets, controlla la comparsa di pulsanti come `ACQUISTA`, entra nello shop o nella coda Queue-it quando il link e disponibile, prova a impostare la quantita e poi si ferma prima di pagamento, CAPTCHA, OTP, 3-D Secure, CVV/CVC o conferma finale ordine.
+FastBuyTicket apre rapidamente un link Ciaotickets, controlla la comparsa di pulsanti come `ACQUISTA`, entra nello shop o nella coda Queue-it quando il link e disponibile, prova a impostare la quantita e continua nei passaggi non sensibili come `AGGIUNGI`, `CONTINUA` o `PROCEDI`. Si ferma prima di pagamento, CAPTCHA, OTP, 3-D Secure, CVV/CVC o conferma finale ordine.
 
 ## Uso
 
@@ -36,4 +36,4 @@ chrome.runtime.sendMessage({
 
 ## Limiti intenzionali
 
-FastBuyTicket non aggira Queue-it, CAPTCHA o sistemi anti-bot e non preme pulsanti di pagamento o conferma finale ordine. Serve ad arrivare il piu velocemente possibile al punto in cui devi confermare tu.
+FastBuyTicket non aggira Queue-it, CAPTCHA o sistemi anti-bot e non preme pulsanti di pagamento o conferma finale ordine. Serve ad arrivare il piu velocemente possibile al punto in cui devi completare tu.
