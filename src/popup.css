@@ -1,0 +1,121 @@
+* {
+  box-sizing: border-box;
+}
+
+body {
+  width: 380px;
+  margin: 0;
+  font: 14px/1.4 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color: #101418;
+  background: #f5f7fb;
+}
+
+main {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+}
+
+h1 {
+  margin: 0;
+  font-size: 18px;
+}
+
+label {
+  display: grid;
+  gap: 5px;
+  color: #4a5563;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+input,
+select,
+textarea {
+  width: 100%;
+  border: 1px solid #c4ccd5;
+  border-radius: 6px;
+  padding: 8px;
+  background: #ffffff;
+  color: #101418;
+  font: 13px/1.3 inherit;
+}
+
+textarea {
+  resize: vertical;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: 1fr 86px;
+  gap: 8px;
+}
+
+details {
+  border-top: 1px solid #d8dee7;
+  border-bottom: 1px solid #d8dee7;
+  padding: 8px 0;
+}
+
+summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+
+details label {
+  margin-top: 8px;
+}
+
+dl {
+  margin: 0;
+  display: grid;
+  gap: 7px;
+}
+
+dl > div {
+  display: grid;
+  grid-template-columns: 82px 1fr;
+  gap: 8px;
+  align-items: start;
+}
+
+dt {
+  color: #55606d;
+}
+
+dd {
+  margin: 0;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+#message {
+  min-height: 20px;
+  margin: 0;
+  color: #155eef;
+  font-weight: 650;
+}
+
+.actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 8px;
+}
+
+button {
+  min-height: 36px;
+  border: 1px solid #c4ccd5;
+  border-radius: 6px;
+  padding: 7px 10px;
+  background: #ffffff;
+  color: #101418;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+button:first-child {
+  background: #155eef;
+  border-color: #155eef;
+  color: #ffffff;
+}

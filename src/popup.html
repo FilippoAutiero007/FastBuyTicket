@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>FastBuyTicket</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <main>
+      <h1>FastBuyTicket</h1>
+
+      <label>
+        Link Ciaotickets
+        <input id="ticketUrl" type="url" placeholder="https://www.ciaotickets.com/..." autocomplete="off" />
+      </label>
+
+      <div class="grid">
+        <label>
+          Nome
+          <input id="label" type="text" placeholder="Concerto / evento" />
+        </label>
+        <label>
+          Quantita
+          <input id="quantity" type="number" min="1" max="10" step="1" />
+        </label>
+      </div>
+
+      <label>
+        Modalita
+        <select id="mode">
+          <option value="assist">Assistita: clicca pulsanti non protetti</option>
+          <option value="open-only">Solo apertura link</option>
+        </select>
+      </label>
+
+      <label>
+        Monitoraggio minuti
+        <input id="scanMinutes" type="number" min="1" max="30" step="1" />
+      </label>
+
+      <details>
+        <summary>Parole chiave</summary>
+        <label>
+          Positive
+          <textarea id="positiveKeywords" rows="3"></textarea>
+        </label>
+        <label>
+          Bloccanti
+          <textarea id="negativeKeywords" rows="3"></textarea>
+        </label>
+      </details>
+
+      <dl>
+        <div>
+          <dt>Stato</dt>
+          <dd id="status">...</dd>
+        </div>
+        <div>
+          <dt>Tab</dt>
+          <dd id="tab">-</dd>
+        </div>
+        <div>
+          <dt>Cooldown</dt>
+          <dd id="cooldown">-</dd>
+        </div>
+        <div>
+          <dt>Azione</dt>
+          <dd id="action">-</dd>
+        </div>
+      </dl>
+
+      <p id="message" role="status"></p>
+
+      <div class="actions">
+        <button id="start" type="button">Avvia</button>
+        <button id="save" type="button">Salva</button>
+        <button id="reset" type="button">Reset</button>
+      </div>
+    </main>
+    <script src="popup.js"></script>
+  </body>
+</html>
