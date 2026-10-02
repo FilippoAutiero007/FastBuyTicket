@@ -80,7 +80,7 @@ async function handleRuntimeMessage(message) {
   if (!message || typeof message !== "object") return { ok: false, error: "Messaggio non valido" };
 
   if (message.type === "availability_signal" || message.type === "START_FAST_BUY") {
-    return startFastBuy(message.config);
+    return startFastBuy(message.config, message.type === "START_FAST_BUY");
   }
 
   if (message.type === "CIRCUIT_EVENT") {
@@ -97,8 +97,61 @@ async function handleRuntimeMessage(message) {
     return { ok: true, config };
   }
 
+  if (message.type === "STOP_FAST_BUY") {
+    const state = await getState();
+    const config = await getConfig();
+
+    if (state.activeTabId) {
+      try {
+        await sendToTab(state.activeTabId, { type: "STOP_PURCHASE_FLOW" });
+      } catch (e) {
+        // Tab might already be closed
+      }
+    }
+
+    if (state.escrowIntentId && config.escrowBackendUrl && state.escrowStatus === "held") {
+      try {
+        await callEscrowApi(config.escrowBackendUrl, "/cancel", {
+          intentId: state.escrowIntentId,
+          reason: "user_stopped"
+        });
+      } catch (e) {
+        console.error("Errore cancellazione escrow:", e);
+      }
+    }
+
+    await setState({
+      ...state,
+      runStarted: false,
+      escrowStatus: state.escrowStatus === "held" ? "canceled" : state.escrowStatus,
+      cooldownUntil: null,
+      lastStatus: "Radar interrotto manualmente",
+      lastAction: "Monitoraggio arrestato dall'utente. Plafond sbloccato."
+    });
+
+    return { ok: true, state: await getState() };
+  }
+
   if (message.type === "RESET_PURCHASE_STATE") {
-    await setState({ ...initialState, lastStatus: "reset manuale" });
+    const state = await getState();
+    const config = await getConfig();
+
+    if (state.activeTabId) {
+      try {
+        await sendToTab(state.activeTabId, { type: "STOP_PURCHASE_FLOW" });
+      } catch (e) {}
+    }
+
+    if (state.escrowIntentId && config.escrowBackendUrl && state.escrowStatus === "held") {
+      try {
+        await callEscrowApi(config.escrowBackendUrl, "/cancel", {
+          intentId: state.escrowIntentId,
+          reason: "reset_manual"
+        });
+      } catch (e) {}
+    }
+
+    await setState({ ...initialState, cooldownUntil: null, lastStatus: "reset manuale" });
     return { ok: true, state: await getState() };
   }
 
@@ -144,6 +197,7 @@ async function handleCircuitEvent(eventType, payload) {
       ...(await getState()),
       runStarted: false,
       escrowStatus: "captured",
+      cooldownUntil: null,
       lastStatus: "Acquisto completato con successo!",
       lastAction: `Ordine ${payload?.orderId || "confermato"}. Plafond e fee catturati.`
     });
@@ -166,6 +220,7 @@ async function handleCircuitEvent(eventType, payload) {
       ...(await getState()),
       runStarted: false,
       escrowStatus: "canceled",
+      cooldownUntil: null,
       lastStatus: "Sold Out: plafond rilasciato (0€ addebitati)",
       lastAction: "Evento esaurito. Nessun addebito effettuato."
     });
@@ -176,12 +231,12 @@ async function handleCircuitEvent(eventType, payload) {
   return { ok: true };
 }
 
-async function startFastBuy(configPatch) {
+async function startFastBuy(configPatch, isManual = false) {
   const now = new Date();
   const state = await getState();
   const config = normalizeConfig({ ...(await getConfig()), ...(configPatch || {}) });
 
-  if (isBlocked(state, now)) {
+  if (isBlocked(state, now, isManual)) {
     return { ok: true, skipped: true, reason: "cooldown_or_run_started", state };
   }
 
@@ -321,15 +376,17 @@ function isAllowedTicketUrl(value) {
       hostname.includes("ticketone.it") ||
       hostname.includes("ticketmaster.it") ||
       hostname.includes("ticketmaster.com") ||
-      hostname.includes("vivaticket.com")
+      hostname.includes("vivaticket.com") ||
+      hostname.includes("vivaticket.it")
     );
   } catch {
     return false;
   }
 }
 
-function isBlocked(state, now) {
+function isBlocked(state, now, isManual = false) {
   if (state.runStarted) return true;
+  if (isManual) return false;
   if (!state.cooldownUntil) return false;
   return new Date(state.cooldownUntil).getTime() > now.getTime();
 }
@@ -351,7 +408,7 @@ async function sendToTab(tabId, message) {
   } catch {
     await chrome.scripting.executeScript({
       target: { tabId },
-      files: ["src/content-script.js"]
+      files: ["src/adapters.js", "src/content-script.js"]
     });
     return chrome.tabs.sendMessage(tabId, message);
   }

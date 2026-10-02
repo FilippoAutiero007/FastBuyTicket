@@ -117,15 +117,70 @@ window.addEventListener("fastbuy:order_completed", (e) => {
   notifyBackground("ORDER_COMPLETED", e.detail);
 });
 
-function startScanner(config) {
+function startScanner(config, adapter) {
   stopScanner();
   const tick = () => {
     if (Date.now() > scanDeadline || safeClickCount >= MAX_SAFE_CLICKS) {
       stopScanner();
       return;
     }
-    fillQuantity(config.quantity);
-    clickBestCandidate(config);
+
+    const currentAdapter = adapter || (typeof window.getActiveCircuitAdapter === "function" ? window.getActiveCircuitAdapter(location.href) : null);
+
+    // 1. Order Completed Detection
+    if (currentAdapter?.isOrderCompleted && currentAdapter.isOrderCompleted(document)) {
+      stopScanner();
+      notifyBackground("ORDER_COMPLETED", { circuit: currentAdapter.name });
+      return;
+    }
+
+    // 2. Queue detection
+    if (currentAdapter?.isQueuePage ? currentAdapter.isQueuePage(document, location.href) : isQueuePage()) {
+      stopScanner();
+      notifyBackground("QUEUE_DETECTED", { circuit: currentAdapter?.name || "Queue-it" });
+      return;
+    }
+
+    // 3. Sold out detection
+    if (currentAdapter?.isSoldOut && currentAdapter.isSoldOut(document)) {
+      stopScanner();
+      notifyBackground("SOLD_OUT", { circuit: currentAdapter.name });
+      return;
+    }
+
+    // 4. Cart reservation detection
+    if (currentAdapter?.isCartReserved) {
+      const cartState = currentAdapter.isCartReserved(document);
+      if (cartState.reserved) {
+        notifyBackground("CART_LOCKED", { circuit: currentAdapter.name, timeLeft: cartState.timeLeft });
+      }
+    }
+
+    // 5. Quantity selector
+    if (currentAdapter?.fillQuantity) {
+      currentAdapter.fillQuantity(document, config.quantity);
+    } else {
+      fillQuantity(config.quantity);
+    }
+
+    // 6. Payment auto-fill if autoCheckout is enabled
+    if (config.autoCheckout) {
+      let paymentFilled = false;
+      if (currentAdapter?.fillPayment) {
+        paymentFilled = currentAdapter.fillPayment(document, config);
+      } else {
+        paymentFilled = fillPaymentFields(config);
+      }
+      if (paymentFilled && config.bypassConfirmation) {
+        const finalBtn = currentAdapter?.findFinalSubmitButton ? currentAdapter.findFinalSubmitButton(document) : null;
+        if (finalBtn && isVisible(finalBtn) && !isDisabled(finalBtn)) {
+          clickCandidateElement(finalBtn, config, "conferma finale ordine");
+          return;
+        }
+      }
+    }
+
+    clickBestCandidate(config, currentAdapter);
   };
 
   observer = new MutationObserver(tick);
@@ -140,7 +195,7 @@ function stopScanner() {
   intervalId = null;
 }
 
-function clickBestCandidate(config) {
+function clickBestCandidate(config, adapter) {
   if (Date.now() - lastClickAt < CLICK_DELAY_MS) {
     return { ok: true, clicked: false, action: "attesa breve tra click" };
   }
@@ -150,10 +205,16 @@ function clickBestCandidate(config) {
     return { ok: true, clicked: false, action: "checkout protetto: intervento umano" };
   }
 
-  const candidate = getBestCandidate(config);
+  const candidate = getBestCandidate(config, adapter);
   if (!candidate) return { ok: true, clicked: false, action: "nessun pulsante utile trovato" };
 
-  const signature = getElementSignature(candidate.element, candidate.text, candidate.href);
+  return clickCandidateElement(candidate.element, config, candidate.text);
+}
+
+function clickCandidateElement(element, config, label) {
+  const text = getElementText(element);
+  const href = element.href || element.getAttribute("href") || "";
+  const signature = getElementSignature(element, text, href);
   if (clickedSignatures.has(signature)) {
     return { ok: true, clicked: false, action: "pulsante gia premuto" };
   }
@@ -162,16 +223,16 @@ function clickBestCandidate(config) {
   safeClickCount += 1;
   lastClickAt = Date.now();
 
-  candidate.element.removeAttribute("target");
-  candidate.element.scrollIntoView({ block: "center", inline: "center" });
-  candidate.element.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, view: window }));
-  candidate.element.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, cancelable: true, view: window }));
-  candidate.element.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window }));
+  element.removeAttribute("target");
+  element.scrollIntoView({ block: "center", inline: "center" });
+  element.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, view: window }));
+  element.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, cancelable: true, view: window }));
+  element.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window }));
 
   return {
     ok: true,
     clicked: true,
-    action: `click ${safeClickCount}/${MAX_SAFE_CLICKS}: ${candidate.text || candidate.href || candidate.element.tagName.toLowerCase()}`
+    action: `click ${safeClickCount}/${MAX_SAFE_CLICKS}: ${label || text || href || element.tagName.toLowerCase()}`
   };
 }
 
@@ -183,9 +244,27 @@ function isQueuePage() {
   return location.hostname === "ciaotickets.queue-it.net" || normalizeText(document.body?.innerText || "").includes("queue-it");
 }
 
-function getBestCandidate(config) {
-  const positives = toKeywordList(config.positiveKeywords);
-  const negatives = toKeywordList(config.negativeKeywords);
+function getBestCandidate(config, adapter) {
+  // If adapter provides candidate buy buttons, evaluate them first
+  if (adapter?.findBuyButtons) {
+    try {
+      const candidates = adapter.findBuyButtons(document);
+      if (Array.isArray(candidates)) {
+        for (const element of candidates) {
+          if (isVisible(element) && !isDisabled(element)) {
+            const text = getElementText(element);
+            const href = element.href || element.getAttribute("href") || "";
+            return { element, text, href, score: 100 };
+          }
+        }
+      }
+    } catch (e) {
+      console.warn("FastBuyTicket: Errore findBuyButtons adapter:", e);
+    }
+  }
+
+  const positives = toKeywordList(config?.positiveKeywords);
+  const negatives = toKeywordList(config?.negativeKeywords);
   const elements = Array.from(
     document.querySelectorAll("a[href], button, input[type='button'], input[type='submit'], [role='button']")
   );
@@ -194,7 +273,7 @@ function getBestCandidate(config) {
     .map((element) => {
       const text = getElementText(element);
       const href = element.href || element.getAttribute("href") || "";
-      return { element, text, href, score: scoreElement(element, text, href, positives, negatives) };
+      return { element, text, href, score: scoreElement(element, text, href, positives, negatives, config) };
     })
     .filter((candidate) => candidate.score > 0)
     .sort((a, b) => b.score - a.score);
@@ -202,9 +281,9 @@ function getBestCandidate(config) {
   return scored[0] || null;
 }
 
-function scoreElement(element, text, href, positives, negatives) {
+function scoreElement(element, text, href, positives, negatives, config) {
   if (!isVisible(element) || isDisabled(element)) return 0;
-  if (isProtectedActionText(text)) return 0;
+  if (!config?.autoCheckout && isProtectedActionText(text)) return 0;
   if (negatives.some((keyword) => text.includes(keyword))) return 0;
 
   const normalizedHref = normalizeText(href);
@@ -330,13 +409,14 @@ function looksLikeProtectedStep() {
 
 function isProtectedActionText(text) {
   return [
-    "paga",
-    "pagamento",
-    "procedi al pagamento",
+    "paga ora",
+    "paga adesso",
     "conferma ordine",
     "conferma acquisto",
+    "autorizza pagamento",
     "place order",
-    "pay",
+    "pay now",
+    "complete order",
     "complete purchase"
   ].some((word) => text.includes(word));
 }

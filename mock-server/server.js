@@ -333,6 +333,12 @@ function renderHubPage() {
       </thead>
       <tbody>
         <tr>
+          <td><strong>Localhost Sandbox</strong></td>
+          <td><span class=\"badge bg-green\">Disponibile</span> Default Mock</td>
+          <td>€65.00</td>
+          <td><a href=\"/mock-event\">/mock-event</a></td>
+        </tr>
+        <tr>
           <td><strong>Ciaotickets</strong></td>
           <td><span class="badge bg-green">Disponibile</span> Normale</td>
           <td>€45.00</td>
@@ -413,6 +419,9 @@ const server = http.createServer(async (req, res) => {
     }
 
     // Mock Ticketing Event Endpoints
+    if (pathname.startsWith('/mock-event')) {
+      return sendHtml(res, 200, renderMockTicketPage('mock', query));
+    }
     if (pathname.startsWith('/ciaotickets/event')) {
       return sendHtml(res, 200, renderMockTicketPage('ciaotickets', query));
     }

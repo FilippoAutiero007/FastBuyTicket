@@ -194,6 +194,64 @@
     isOrderCompleted: (doc) => /ordine effettuato|conferma ordine/i.test(doc.body?.innerText || '')
   };
 
+  // 5. Vivaticket Adapter
+  Adapters.vivaticket = {
+    id: 'vivaticket',
+    name: 'Vivaticket',
+    matches: (hostname) => hostname.includes('vivaticket.com') || hostname.includes('vivaticket.it'),
+    isQueuePage: (doc, url) =>
+      (url && (url.includes('queue-it.net') || url.includes('/waiting-room'))) ||
+      doc.body?.innerText?.toLowerCase().includes('sala d\'attesa'),
+    isSoldOut: (doc) => {
+      const text = doc.body?.innerText?.toLowerCase() || '';
+      return (
+        text.includes('esaurito') ||
+        text.includes('sold out') ||
+        text.includes('non disponibile') ||
+        text.includes('disponibilità esaurita')
+      );
+    },
+    findBuyButtons: (doc) => {
+      const candidates = [];
+      const buttons = Array.from(
+        doc.querySelectorAll('button, a, input[type="submit"], [role="button"]')
+      );
+      const buyRegex = /acquista|compra|biglietti|seleziona|aggiungi al carrello|procedi/i;
+      for (const btn of buttons) {
+        if (btn.disabled || btn.getAttribute('aria-disabled') === 'true') continue;
+        const text = (btn.innerText || btn.value || btn.getAttribute('aria-label') || '').trim();
+        if (buyRegex.test(text)) {
+          candidates.push(btn);
+        }
+      }
+      return candidates;
+    },
+    fillQuantity: (doc, quantity) => {
+      const inputs = doc.querySelectorAll('select[name*="qty"], select[name*="quantita"], input[type="number"], select');
+      for (const input of inputs) {
+        if (input.tagName.toLowerCase() === 'select') {
+          input.value = String(quantity);
+        } else {
+          input.value = quantity;
+        }
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+    },
+    isCartReserved: (doc) => {
+      const text = doc.body?.innerText?.toLowerCase() || '';
+      const inCart = (text.includes('carrello') || text.includes('prenotazione')) &&
+                     (text.includes('tempo rimasto') || text.includes('minuti rimasti') || text.includes('scadenza'));
+      return { reserved: inCart };
+    },
+    fillPayment: () => false,
+    findFinalSubmitButton: (doc) => {
+      return Array.from(doc.querySelectorAll('button, input[type="submit"]')).find((b) =>
+        /conferma ordine|paga ora|completa acquisto|paga/i.test(b.innerText || b.value || '')
+      );
+    },
+    isOrderCompleted: (doc) => /ordine completato|conferma ordine|grazie per l'acquisto/i.test(doc.body?.innerText || '')
+  };
+
   // Register adapters onto window for content-script injection
   if (typeof window !== 'undefined') {
     window.FastBuyAdapters = Adapters;

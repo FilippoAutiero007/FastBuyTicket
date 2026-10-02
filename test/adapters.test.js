@@ -11,7 +11,9 @@ const testCases = [
   { url: 'https://www.ciaotickets.com/biglietti/evento', expected: 'ciaotickets' },
   { url: 'https://shop.ciaotickets.com/order', expected: 'ciaotickets' },
   { url: 'https://www.ticketone.it/event/concerto-12345', expected: 'ticketone' },
-  { url: 'https://www.ticketmaster.it/artist/coldplay', expected: 'ticketmaster' }
+  { url: 'https://www.ticketmaster.it/artist/coldplay', expected: 'ticketmaster' },
+  { url: 'https://www.vivaticket.com/it/Ticket/concerto/12345', expected: 'vivaticket' },
+  { url: 'https://shop.vivaticket.it/it/event', expected: 'vivaticket' }
 ];
 
 let allPassed = true;

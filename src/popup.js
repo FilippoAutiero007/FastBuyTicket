@@ -5,7 +5,7 @@ const fields = [
 ];
 
 document.addEventListener("DOMContentLoaded", async () => {
-  document.getElementById("start").addEventListener("click", start);
+  document.getElementById("start").addEventListener("click", handleStartStop);
   document.getElementById("save").addEventListener("click", save);
   document.getElementById("reset").addEventListener("click", reset);
 
@@ -98,11 +98,21 @@ function detectCircuit(url) {
   }
 }
 
-async function start() {
-  const config = readConfig();
-  const response = await chrome.runtime.sendMessage({ type: "START_FAST_BUY", config });
-  showMessage(response.ok ? "Assistente avviato! Plafond autorizzato." : response.error || "Errore avvio.");
+async function handleStartStop() {
+  const stateRes = await chrome.runtime.sendMessage({ type: "GET_STATE" });
+  if (stateRes?.state?.runStarted) {
+    const response = await chrome.runtime.sendMessage({ type: "STOP_FAST_BUY" });
+    showMessage(response.ok ? "Assistente fermato. Plafond sbloccato." : response.error || "Errore arresto.");
+  } else {
+    const config = readConfig();
+    const response = await chrome.runtime.sendMessage({ type: "START_FAST_BUY", config });
+    showMessage(response.ok ? "Assistente avviato! Plafond autorizzato." : response.error || "Errore avvio.");
+  }
   await render();
+}
+
+async function start() {
+  return handleStartStop();
 }
 
 async function save() {
@@ -247,6 +257,20 @@ async function render() {
       escrowBadge.className = "escrow-pill none";
       escrowBadge.textContent = "Nessun blocco";
       escrowEl.textContent = `In standby`;
+    }
+  }
+
+  // Action Button Start/Stop Toggle
+  const startBtn = document.getElementById("start");
+  if (startBtn) {
+    if (isRunning) {
+      startBtn.innerHTML = '<span class="btn-icon">🛑</span><span class="btn-text">Interrompi Radar</span>';
+      startBtn.classList.remove("btn-primary");
+      startBtn.classList.add("btn-danger");
+    } else {
+      startBtn.innerHTML = '<span class="btn-icon">⚡</span><span class="btn-text">Avvia Assistente</span>';
+      startBtn.classList.add("btn-primary");
+      startBtn.classList.remove("btn-danger");
     }
   }
 }
