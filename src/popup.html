@@ -7,125 +7,260 @@
     <link rel="stylesheet" href="popup.css" />
   </head>
   <body>
-    <main>
-      <h1>FastBuyTicket</h1>
-
-      <label>
-        Link Biglietto (Ciaotickets, TicketOne, Ticketmaster, Vivaticket o Sandbox)
-        <input id="ticketUrl" type="url" placeholder="https://... oppure http://localhost:3000/..." autocomplete="off" />
-      </label>
-
-      <div class="grid">
-        <label>
-          Nome
-          <input id="label" type="text" placeholder="Concerto / evento" />
-        </label>
-        <label>
-          Quantita
-          <input id="quantity" type="number" min="1" max="10" step="1" />
-        </label>
-      </div>
-
-      <div class="grid">
-        <label>
-          Prezzo Biglietto (€)
-          <input id="ticketPrice" type="number" min="1" step="0.5" placeholder="50.00" />
-        </label>
-        <label>
-          Backend Escrow
-          <input id="escrowBackendUrl" type="text" value="http://localhost:3000/api/escrow" />
-        </label>
-      </div>
-
-      <label>
-        Modalita
-        <select id="mode">
-          <option value="assist">Assistita: clicca pulsanti non protetti</option>
-          <option value="open-only">Solo apertura link</option>
-        </select>
-      </label>
-
-      <label>
-        Monitoraggio minuti
-        <input id="scanMinutes" type="number" min="1" max="30" step="1" />
-      </label>
-
-      <details>
-        <summary>Parole chiave</summary>
-        <label>
-          Positive
-          <textarea id="positiveKeywords" rows="3"></textarea>
-        </label>
-        <label>
-          Bloccanti
-          <textarea id="negativeKeywords" rows="3"></textarea>
-        </label>
-      </details>
-
-      <details id="paymentSection">
-        <summary>Dati Carta (pagamento automatico)</summary>
-        <label>
-          <input type="checkbox" id="autoCheckout" />
-          Abilita pagamento automatico
-        </label>
-        <label class="warning">
-          <input type="checkbox" id="bypassConfirmation" />
-          Bypass conferma finale (100% automatico)
-        </label>
-        <label>
-          Numero Carta
-          <input id="cardNumber" type="text" placeholder="1234 5678 9012 3456" autocomplete="cc-number" />
-        </label>
-        <div class="grid">
-          <label>
-            Scadenza
-            <input id="cardExpiry" type="text" placeholder="MM/AA" autocomplete="cc-exp" />
-          </label>
-          <label>
-            CVV
-            <input id="cardCvv" type="password" placeholder="123" autocomplete="cc-csc" />
-          </label>
+    <main class="app-container">
+      <!-- HEADER & BRAND -->
+      <header class="app-header">
+        <div class="brand-line">
+          <div class="logo-wrapper">
+            <span class="logo-icon">⚡</span>
+            <div>
+              <h1 class="brand-title">FastBuyTicket</h1>
+              <p class="brand-subtitle">Personal Checkout Assistant</p>
+            </div>
+          </div>
+          <span id="systemBadge" class="status-pill idle">IDLE</span>
         </div>
-        <label>
-          Nome Titolare
-          <input id="cardName" type="text" placeholder="Mario Rossi" autocomplete="cc-name" />
-        </label>
-        <label>
-          Email (per conferma)
-          <input id="cardEmail" type="email" placeholder="email@esempio.com" autocomplete="email" />
-        </label>
-      </details>
+        <div class="circuit-support-bar">
+          <span class="circuit-pill" data-circuit="mock">Mock Sandbox</span>
+          <span class="circuit-pill" data-circuit="ticketone">TicketOne</span>
+          <span class="circuit-pill" data-circuit="ticketmaster">Ticketmaster</span>
+          <span class="circuit-pill" data-circuit="ciaotickets">Ciaotickets</span>
+          <span class="circuit-pill" data-circuit="vivaticket">Vivaticket</span>
+        </div>
+      </header>
 
-      <dl>
-        <div>
-          <dt>Stato</dt>
-          <dd id="status">...</dd>
+      <!-- TRUST & GUARANTEE BANNER -->
+      <section class="trust-banner">
+        <div class="trust-icon">🛡️</div>
+        <div class="trust-text">
+          <strong>Garanzia 100% No-Cure, No-Pay</strong>
+          <p>Plafond pre-autorizzato con Stripe Hold. Se i biglietti sfumano o finiscono, il blocco decade all'istante a costo zero (0,00€ addebitati).</p>
         </div>
-        <div>
-          <dt>Escrow (No-Cure)</dt>
-          <dd id="escrowStatus">In standby</dd>
-        </div>
-        <div>
-          <dt>Tab</dt>
-          <dd id="tab">-</dd>
-        </div>
-        <div>
-          <dt>Cooldown</dt>
-          <dd id="cooldown">-</dd>
-        </div>
-        <div>
-          <dt>Azione</dt>
-          <dd id="action">-</dd>
-        </div>
-      </dl>
+      </section>
 
-      <p id="message" role="status"></p>
+      <!-- WORKFLOW STEPPER -->
+      <nav class="stepper-nav" aria-label="Avanzamento acquisto">
+        <div class="step-item active" id="step1">
+          <div class="step-circle">1</div>
+          <span class="step-label">Pre-Auth</span>
+        </div>
+        <div class="step-line" id="line1"></div>
+        <div class="step-item" id="step2">
+          <div class="step-circle">2</div>
+          <span class="step-label">Radar</span>
+        </div>
+        <div class="step-line" id="line2"></div>
+        <div class="step-item" id="step3">
+          <div class="step-circle">3</div>
+          <span class="step-label">Carrello</span>
+        </div>
+        <div class="step-line" id="line3"></div>
+        <div class="step-item" id="step4">
+          <div class="step-circle">4</div>
+          <span class="step-label">Esito</span>
+        </div>
+      </nav>
 
-      <div class="actions">
-        <button id="start" type="button">Avvia</button>
-        <button id="save" type="button">Salva</button>
-        <button id="reset" type="button">Reset</button>
-      </div>
+      <!-- LIVE MONITOR CARD -->
+      <section class="monitor-card" aria-live="polite">
+        <div class="monitor-header">
+          <span class="monitor-label">Stato Monitoraggio Live</span>
+          <span id="escrowBadge" class="escrow-pill none">Nessun blocco</span>
+        </div>
+        <div class="monitor-grid">
+          <div class="monitor-item full-width">
+            <span class="prop-name">Stato Operativo</span>
+            <div class="status-live-wrapper">
+              <span id="statusIndicator" class="pulse-dot"></span>
+              <span id="status" class="prop-val bold">In attesa di configurazione</span>
+            </div>
+          </div>
+          <div class="monitor-item full-width">
+            <span class="prop-name">Escrow Status</span>
+            <span id="escrowStatus" class="prop-val highlight">In standby</span>
+          </div>
+          <div class="monitor-item full-width">
+            <span class="prop-name">Azione / Dettaglio</span>
+            <span id="action" class="prop-val action-text">-</span>
+          </div>
+          <div class="monitor-item">
+            <span class="prop-name">Tab Attivo</span>
+            <span id="tab" class="prop-val">-</span>
+          </div>
+          <div class="monitor-item">
+            <span class="prop-name">Cooldown</span>
+            <span id="cooldown" class="prop-val">-</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- CONFIGURATION FORM -->
+      <form id="configForm" onsubmit="return false;" class="config-form">
+        <!-- URL BIGLIETTO -->
+        <div class="form-group">
+          <div class="label-row">
+            <label for="ticketUrl">Link Evento / Biglietto</label>
+            <span id="detectedCircuitBadge" class="detected-badge">Rilevamento...</span>
+          </div>
+          <input
+            id="ticketUrl"
+            type="url"
+            placeholder="https://www.ticketone.it/... o http://localhost:3000/mock-event"
+            autocomplete="off"
+            required
+          />
+        </div>
+
+        <!-- EVENTO & QUANTITA -->
+        <div class="form-row">
+          <div class="form-group flex-2">
+            <label for="label">Nome Evento</label>
+            <input id="label" type="text" placeholder="Es. Coldplay Roma / Derby Inter-Milan" />
+          </div>
+          <div class="form-group flex-1">
+            <label for="quantity">Quantità</label>
+            <input id="quantity" type="number" min="1" max="10" step="1" value="1" />
+          </div>
+        </div>
+
+        <!-- PREZZO E CALCOLO FEE TRASPARENTE -->
+        <div class="form-group">
+          <label for="ticketPrice">Prezzo Unitario Stimato (€)</label>
+          <div class="input-currency-wrapper">
+            <span class="currency-symbol">€</span>
+            <input id="ticketPrice" type="number" min="1" max="2000" step="0.5" placeholder="50.00" value="50.00" />
+          </div>
+        </div>
+
+        <!-- BREAKDOWN COSTI TRASPARENTE -->
+        <div class="fee-breakdown-card">
+          <div class="breakdown-row">
+            <span>Subtotale Biglietti (<span id="calcQuantity">1</span>x)</span>
+            <span id="calcSubtotal" class="breakdown-val">€50,00</span>
+          </div>
+          <div class="breakdown-row">
+            <span class="fee-title-row">
+              Concierge Fee di Successo
+              <span class="tooltip-icon" title="Applicata SOLO ed esclusivamente ad acquisto riuscito. 0€ se sold-out.">ⓘ</span>
+            </span>
+            <span id="calcFee" class="breakdown-val highlight">€6,00</span>
+          </div>
+          <div class="breakdown-divider"></div>
+          <div class="breakdown-row total-row">
+            <span>Plafond Totale Pre-Autorizzato</span>
+            <span id="calcTotalHold" class="breakdown-total">€56,00</span>
+          </div>
+          <p class="breakdown-note">
+            💡 Nessun addebito anticipato. Trattenuta effettiva solo a biglietto in mano.
+          </p>
+        </div>
+
+        <!-- ACCORDION: DATI PAGAMENTO -->
+        <details class="modern-details" id="paymentDetails">
+          <summary>
+            <div class="summary-content">
+              <span class="summary-icon">💳</span>
+              <span class="summary-title">Dati Pagamento & Pre-Autorizzazione</span>
+            </div>
+            <span class="summary-chevron">▾</span>
+          </summary>
+          <div class="details-body">
+            <label class="checkbox-container">
+              <input type="checkbox" id="autoCheckout" />
+              <span class="checkmark"></span>
+              <span class="checkbox-label">Abilita compilazione automatica carrello</span>
+            </label>
+            <label class="checkbox-container warning-checkbox">
+              <input type="checkbox" id="bypassConfirmation" />
+              <span class="checkmark"></span>
+              <span class="checkbox-label">Bypass conferma finale (Conferma ordine a 1-click)</span>
+            </label>
+
+            <div class="form-group">
+              <label for="cardNumber">Numero Carta (Stripe Mock Shield)</label>
+              <input id="cardNumber" type="text" placeholder="4242 •••• •••• 4242" autocomplete="cc-number" />
+            </div>
+
+            <div class="form-row">
+              <div class="form-group flex-1">
+                <label for="cardExpiry">Scadenza</label>
+                <input id="cardExpiry" type="text" placeholder="MM/AA" autocomplete="cc-exp" />
+              </div>
+              <div class="form-group flex-1">
+                <label for="cardCvv">CVV / CVC</label>
+                <input id="cardCvv" type="password" placeholder="•••" maxlength="4" autocomplete="cc-csc" />
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="cardName">Titolare della Carta</label>
+              <input id="cardName" type="text" placeholder="Nome e Cognome Titolare" autocomplete="cc-name" />
+            </div>
+
+            <div class="form-group">
+              <label for="cardEmail">Email Ricevuta Stripe & Biglietti</label>
+              <input id="cardEmail" type="email" placeholder="nome@esempio.it" autocomplete="email" />
+            </div>
+          </div>
+        </details>
+
+        <!-- ACCORDION: PARAMETRI AVANZATI -->
+        <details class="modern-details">
+          <summary>
+            <div class="summary-content">
+              <span class="summary-icon">⚙️</span>
+              <span class="summary-title">Parametri Avanzati & Filtri</span>
+            </div>
+            <span class="summary-chevron">▾</span>
+          </summary>
+          <div class="details-body">
+            <div class="form-group">
+              <label for="mode">Modalità Operativa</label>
+              <select id="mode">
+                <option value="assist">Assistita: clicca pulsanti e riserva carrello</option>
+                <option value="open-only">Solo apertura rapida link</option>
+              </select>
+            </div>
+
+            <div class="form-group">
+              <label for="scanMinutes">Durata Monitoraggio (Minuti)</label>
+              <input id="scanMinutes" type="number" min="1" max="60" step="1" />
+            </div>
+
+            <div class="form-group">
+              <label for="positiveKeywords">Parole Chiave Positive (Seleziona / Compra)</label>
+              <textarea id="positiveKeywords" rows="2" placeholder="acquista, compra, prenota..."></textarea>
+            </div>
+
+            <div class="form-group">
+              <label for="negativeKeywords">Parole Chiave Bloccanti</label>
+              <textarea id="negativeKeywords" rows="2" placeholder="esaurito, sold out, terminata..."></textarea>
+            </div>
+
+            <div class="form-group">
+              <label for="escrowBackendUrl">URL Backend Escrow / Mock API</label>
+              <input id="escrowBackendUrl" type="url" placeholder="http://localhost:3000/api/escrow" />
+            </div>
+          </div>
+        </details>
+
+        <!-- STATUS MESSAGE BAR -->
+        <div id="message" role="status" class="toast-message" aria-live="polite"></div>
+
+        <!-- ACTION BUTTONS -->
+        <div class="actions-grid">
+          <button id="start" type="button" class="btn btn-primary">
+            <span class="btn-icon">⚡</span>
+            <span class="btn-text">Avvia Assistente</span>
+          </button>
+          <button id="save" type="button" class="btn btn-secondary">
+            <span>💾 Salva</span>
+          </button>
+          <button id="reset" type="button" class="btn btn-tertiary">
+            <span>🔄 Reset</span>
+          </button>
+        </div>
+      </form>
     </main>
     <script src="popup.js"></script>
   </body>
