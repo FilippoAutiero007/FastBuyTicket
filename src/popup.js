@@ -1,5 +1,5 @@
 const fields = [
-  "ticketUrl", "label", "quantity", "mode", "scanMinutes",
+  "ticketUrl", "label", "quantity", "ticketPrice", "escrowBackendUrl", "mode", "scanMinutes",
   "positiveKeywords", "negativeKeywords",
   "autoCheckout", "bypassConfirmation", "cardNumber", "cardExpiry", "cardCvv", "cardName", "cardEmail"
 ];
@@ -39,7 +39,7 @@ async function render() {
 
   for (const id of fields) {
     const element = document.getElementById(id);
-    if (document.activeElement === element) continue;
+    if (!element || document.activeElement === element) continue;
     
     if (element.type === "checkbox") {
       element.checked = config[id] ?? false;
@@ -48,10 +48,27 @@ async function render() {
     }
   }
 
-  document.getElementById("status").textContent = state.lastStatus || "in attesa";
-  document.getElementById("tab").textContent = state.activeTabId ? `tab ${state.activeTabId}` : "-";
-  document.getElementById("cooldown").textContent = formatCooldown(state.cooldownUntil);
-  document.getElementById("action").textContent = state.lastAction || state.lastError || "-";
+  const statusEl = document.getElementById("status");
+  if (statusEl) statusEl.textContent = state.lastStatus || "in attesa";
+  const tabEl = document.getElementById("tab");
+  if (tabEl) tabEl.textContent = state.activeTabId ? `tab ${state.activeTabId}` : "-";
+  const cooldownEl = document.getElementById("cooldown");
+  if (cooldownEl) cooldownEl.textContent = formatCooldown(state.cooldownUntil);
+  const actionEl = document.getElementById("action");
+  if (actionEl) actionEl.textContent = state.lastAction || state.lastError || "-";
+
+  const escrowEl = document.getElementById("escrowStatus");
+  if (escrowEl) {
+    if (state.escrowStatus === "held") {
+      escrowEl.textContent = `Bloccato: €${state.totalHold} (Fee: €${state.conciergeFee})`;
+    } else if (state.escrowStatus === "captured") {
+      escrowEl.textContent = `Catturato (€${state.totalHold})`;
+    } else if (state.escrowStatus === "canceled") {
+      escrowEl.textContent = `Rilasciato 100% (0€ addebitati)`;
+    } else {
+      escrowEl.textContent = `Nessun blocco`;
+    }
+  }
 }
 
 function readConfig() {

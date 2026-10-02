@@ -35,23 +35,54 @@ function runFastBuy(config) {
   const safeConfig = normalizeConfig(config);
   currentConfig = safeConfig;
   
-  if (!isCiaoticketsPage()) {
-    return { ok: false, clicked: false, error: "Questa pagina non e Ciaotickets." };
+  const adapter = typeof window.getActiveCircuitAdapter === "function"
+    ? window.getActiveCircuitAdapter(location.href)
+    : null;
+
+  if (!adapter && !isCiaoticketsPage()) {
+    return { ok: false, clicked: false, error: "Circuito non riconosciuto per questa pagina." };
   }
 
   scanDeadline = Date.now() + safeConfig.scanMinutes * 60 * 1000;
 
-  if (isQueuePage()) {
+  // Queue detection
+  if (adapter?.isQueuePage ? adapter.isQueuePage(document, location.href) : isQueuePage()) {
     stopScanner();
+    notifyBackground("QUEUE_DETECTED", { circuit: adapter?.name || "Queue-it" });
     return { ok: true, clicked: false, action: "Queue-it rilevata: attendo il turno senza aggirarla" };
   }
 
-  fillQuantity(safeConfig.quantity);
+  // Sold out detection
+  if (adapter?.isSoldOut && adapter.isSoldOut(document)) {
+    stopScanner();
+    notifyBackground("SOLD_OUT", { circuit: adapter.name });
+    return { ok: true, clicked: false, action: "Disponibilità terminata / Sold Out" };
+  }
+
+  // Cart reservation detection
+  if (adapter?.isCartReserved) {
+    const cartState = adapter.isCartReserved(document);
+    if (cartState.reserved) {
+      notifyBackground("CART_LOCKED", { circuit: adapter.name, timeLeft: cartState.timeLeft });
+    }
+  }
+
+  // Set quantity
+  if (adapter?.fillQuantity) {
+    adapter.fillQuantity(document, safeConfig.quantity);
+  } else {
+    fillQuantity(safeConfig.quantity);
+  }
 
   if (safeConfig.autoCheckout) {
-    const paymentFilled = fillPaymentFields(safeConfig);
+    let paymentFilled = false;
+    if (adapter?.fillPayment) {
+      paymentFilled = adapter.fillPayment(document, safeConfig);
+    } else {
+      paymentFilled = fillPaymentFields(safeConfig);
+    }
     if (paymentFilled) {
-      setTimeout(() => clickBestCandidate(safeConfig), 500);
+      setTimeout(() => clickBestCandidate(safeConfig, adapter), 500);
     }
   }
 
@@ -60,10 +91,31 @@ function runFastBuy(config) {
     return { ok: true, clicked: false, action: "pagina aperta" };
   }
 
-  const immediate = clickBestCandidate(safeConfig);
-  startScanner(safeConfig);
-  return immediate.clicked ? immediate : { ok: true, clicked: false, action: "scanner Ciaotickets attivo" };
+  const immediate = clickBestCandidate(safeConfig, adapter);
+  startScanner(safeConfig, adapter);
+  return immediate.clicked ? immediate : { ok: true, clicked: false, action: `Scanner attivo (${adapter?.name || "Multi-circuito"})` };
 }
+
+function notifyBackground(eventType, payload) {
+  try {
+    chrome.runtime.sendMessage({
+      type: "CIRCUIT_EVENT",
+      eventType,
+      payload
+    }).catch(() => {});
+  } catch (e) {
+    // Context invalidated or no listener
+  }
+}
+
+// Global listeners for Mock sandbox custom events
+window.addEventListener("fastbuy:cart_locked", (e) => {
+  notifyBackground("CART_LOCKED", e.detail);
+});
+
+window.addEventListener("fastbuy:order_completed", (e) => {
+  notifyBackground("ORDER_COMPLETED", e.detail);
+});
 
 function startScanner(config) {
   stopScanner();

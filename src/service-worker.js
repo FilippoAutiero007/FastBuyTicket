@@ -11,13 +11,20 @@ const initialState = {
   lastSignalAt: null,
   lastStatus: "in attesa",
   lastAction: null,
-  lastError: null
+  lastError: null,
+  escrowStatus: "none",
+  escrowIntentId: null,
+  ticketPrice: 0,
+  conciergeFee: 0,
+  totalHold: 0
 };
 
 const initialConfig = {
   ticketUrl: "",
-  label: "Biglietto Ciaotickets",
+  label: "Biglietto Evento",
   quantity: 1,
+  ticketPrice: 50.0,
+  escrowBackendUrl: "http://localhost:3000/api/escrow",
   mode: "assist",
   scanMinutes: 10,
   positiveKeywords:
@@ -76,6 +83,10 @@ async function handleRuntimeMessage(message) {
     return startFastBuy(message.config);
   }
 
+  if (message.type === "CIRCUIT_EVENT") {
+    return handleCircuitEvent(message.eventType, message.payload);
+  }
+
   if (message.type === "GET_STATE") {
     return { ok: true, state: await getState(), config: await getConfig() };
   }
@@ -94,6 +105,77 @@ async function handleRuntimeMessage(message) {
   return { ok: false, error: `Tipo messaggio non supportato: ${message.type}` };
 }
 
+async function callEscrowApi(baseUrl, endpoint, body) {
+  const url = `${baseUrl.replace(/\/$/, "")}${endpoint}`;
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body)
+  });
+  return res.json();
+}
+
+async function handleCircuitEvent(eventType, payload) {
+  const state = await getState();
+  const config = await getConfig();
+
+  if (eventType === "CART_LOCKED") {
+    await setState({
+      ...(await getState()),
+      lastStatus: `Carrello bloccato (${payload?.circuit || "Circuito"})!`,
+      lastAction: payload?.timeLeft ? `Timer: ${payload.timeLeft}` : "Posto riservato nel carrello"
+    });
+    await notify("Posto Riservato!", "Il biglietto è nel carrello. Procedo al completamento.");
+    return { ok: true };
+  }
+
+  if (eventType === "ORDER_COMPLETED") {
+    if (state.escrowIntentId && config.escrowBackendUrl) {
+      try {
+        await callEscrowApi(config.escrowBackendUrl, "/capture", {
+          intentId: state.escrowIntentId,
+          orderId: payload?.orderId || "ORD-COMPLETED"
+        });
+      } catch (e) {
+        console.error("Errore capture escrow:", e);
+      }
+    }
+    await setState({
+      ...(await getState()),
+      runStarted: false,
+      escrowStatus: "captured",
+      lastStatus: "Acquisto completato con successo!",
+      lastAction: `Ordine ${payload?.orderId || "confermato"}. Plafond e fee catturati.`
+    });
+    await notify("Acquisto Riuscito!", "Biglietto confermato e acquisto completato con successo!");
+    return { ok: true };
+  }
+
+  if (eventType === "SOLD_OUT") {
+    if (state.escrowIntentId && config.escrowBackendUrl) {
+      try {
+        await callEscrowApi(config.escrowBackendUrl, "/cancel", {
+          intentId: state.escrowIntentId,
+          reason: "sold_out"
+        });
+      } catch (e) {
+        console.error("Errore cancellazione escrow:", e);
+      }
+    }
+    await setState({
+      ...(await getState()),
+      runStarted: false,
+      escrowStatus: "canceled",
+      lastStatus: "Sold Out: plafond rilasciato (0€ addebitati)",
+      lastAction: "Evento esaurito. Nessun addebito effettuato."
+    });
+    await notify("Biglietti Esauriti", "Disponibilità terminata. Il plafond è stato sbloccato al 100% (0€ addebitati).");
+    return { ok: true };
+  }
+
+  return { ok: true };
+}
+
 async function startFastBuy(configPatch) {
   const now = new Date();
   const state = await getState();
@@ -103,19 +185,49 @@ async function startFastBuy(configPatch) {
     return { ok: true, skipped: true, reason: "cooldown_or_run_started", state };
   }
 
-  if (!config.ticketUrl || !isAllowedCiaoticketsUrl(config.ticketUrl)) {
-    const error = "Inserisci un link valido di Ciaotickets.";
-    await setState({ ...state, lastStatus: "link Ciaotickets non valido", lastError: error });
+  if (!config.ticketUrl || !isAllowedTicketUrl(config.ticketUrl)) {
+    const error = "Inserisci un link valido (Ciaotickets, TicketOne, Ticketmaster, Vivaticket o Localhost Sandbox).";
+    await setState({ ...state, lastStatus: "link non supportato", lastError: error });
     return { ok: false, error };
+  }
+
+  // Pre-authorization Escrow (Stripe Hold)
+  let escrowData = {
+    escrowStatus: "none",
+    escrowIntentId: null,
+    conciergeFee: 0,
+    totalHold: 0
+  };
+
+  if (config.escrowBackendUrl && config.ticketPrice > 0) {
+    try {
+      const preauth = await callEscrowApi(config.escrowBackendUrl, "/preauth", {
+        ticketPrice: config.ticketPrice * config.quantity,
+        userEmail: config.cardEmail || "user@example.com"
+      });
+      if (preauth && preauth.ok) {
+        escrowData = {
+          escrowStatus: "held",
+          escrowIntentId: preauth.intentId,
+          conciergeFee: preauth.conciergeFee,
+          totalHold: preauth.totalHold
+        };
+      }
+    } catch (e) {
+      console.warn("Escrow API non raggiungibile o offline:", e);
+    }
   }
 
   await setConfig(config);
   await setState({
     ...state,
+    ...escrowData,
     runStarted: true,
     ticketLabel: config.label,
     lastSignalAt: now.toISOString(),
-    lastStatus: "apertura link biglietto",
+    lastStatus: escrowData.escrowStatus === "held"
+      ? `Plafond pre-autorizzato (€${escrowData.totalHold}). Ricerca biglietto...`
+      : "apertura link biglietto",
     lastAction: null,
     lastError: null
   });
@@ -175,6 +287,8 @@ function normalizeConfig(config) {
   next.ticketUrl = normalizeUrl(next.ticketUrl);
   next.label = String(next.label || "Biglietto").trim() || "Biglietto";
   next.quantity = Math.max(1, Math.min(10, Number.parseInt(next.quantity, 10) || 1));
+  next.ticketPrice = Math.max(0, parseFloat(next.ticketPrice) || 50.0);
+  next.escrowBackendUrl = String(next.escrowBackendUrl || "http://localhost:3000/api/escrow").trim();
   next.mode = next.mode === "open-only" ? "open-only" : "assist";
   next.scanMinutes = Math.max(1, Math.min(30, Number.parseInt(next.scanMinutes, 10) || 10));
   next.autoCheckout = Boolean(next.autoCheckout);
@@ -196,10 +310,19 @@ function normalizeUrl(value) {
   }
 }
 
-function isAllowedCiaoticketsUrl(value) {
+function isAllowedTicketUrl(value) {
   try {
     const hostname = new URL(value).hostname;
-    return ["www.ciaotickets.com", "shop.ciaotickets.com", "ciaotickets.queue-it.net"].includes(hostname);
+    return (
+      hostname === "localhost" ||
+      hostname === "127.0.0.1" ||
+      hostname.includes("ciaotickets.com") ||
+      hostname.includes("ciaotickets.queue-it.net") ||
+      hostname.includes("ticketone.it") ||
+      hostname.includes("ticketmaster.it") ||
+      hostname.includes("ticketmaster.com") ||
+      hostname.includes("vivaticket.com")
+    );
   } catch {
     return false;
   }

@@ -1,13 +1,18 @@
 {
   "manifest_version": 3,
   "name": "FastBuyTicket",
-  "version": "2.2.0",
-  "description": "Assistente veloce specifico per Ciaotickets: apre il link biglietto, monitora ACQUISTA e prepara il checkout con conferma umana.",
+  "version": "2.3.0",
+  "description": "Personal Checkout Assistant multi-circuito: monitoraggio rapido, blocco carrello e garanzia no-cure no-pay.",
   "permissions": ["tabs", "scripting", "storage", "notifications"],
   "host_permissions": [
+    "http://localhost/*",
+    "http://127.0.0.1/*",
     "https://www.ciaotickets.com/*",
     "https://shop.ciaotickets.com/*",
-    "https://ciaotickets.queue-it.net/*"
+    "https://ciaotickets.queue-it.net/*",
+    "https://*.ticketone.it/*",
+    "https://*.ticketmaster.it/*",
+    "https://*.vivaticket.com/*"
   ],
   "background": {
     "service_worker": "src/service-worker.js",
@@ -16,11 +21,16 @@
   "content_scripts": [
     {
       "matches": [
+        "http://localhost/*",
+        "http://127.0.0.1/*",
         "https://www.ciaotickets.com/*",
         "https://shop.ciaotickets.com/*",
-        "https://ciaotickets.queue-it.net/*"
+        "https://ciaotickets.queue-it.net/*",
+        "https://*.ticketone.it/*",
+        "https://*.ticketmaster.it/*",
+        "https://*.vivaticket.com/*"
       ],
-      "js": ["src/content-script.js"],
+      "js": ["src/adapters.js", "src/content-script.js"],
       "run_at": "document_idle"
     }
   ],

@@ -1,0 +1,18 @@
+{
+  "name": "fast-buy-ticket",
+  "version": "2.3.0",
+  "description": "Chrome Extension (Manifest V3) per checkout assistito e rapido su Ciaotickets, TicketOne, Ticketmaster e Vivaticket con mock server locale e escrow Stripe.",
+  "scripts": {
+    "start": "node mock-server/server.js",
+    "test": "node test/mock-server.test.js && node test/adapters.test.js"
+  },
+  "keywords": [
+    "chrome-extension",
+    "ticket-bot",
+    "checkout-assistant",
+    "escrow",
+    "manifest-v3"
+  ],
+  "author": "FastBuyTicket Team",
+  "license": "MIT"
+}

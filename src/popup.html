@@ -11,8 +11,8 @@
       <h1>FastBuyTicket</h1>
 
       <label>
-        Link Ciaotickets
-        <input id="ticketUrl" type="url" placeholder="https://www.ciaotickets.com/..." autocomplete="off" />
+        Link Biglietto (Ciaotickets, TicketOne, Ticketmaster, Vivaticket o Sandbox)
+        <input id="ticketUrl" type="url" placeholder="https://... oppure http://localhost:3000/..." autocomplete="off" />
       </label>
 
       <div class="grid">
@@ -23,6 +23,17 @@
         <label>
           Quantita
           <input id="quantity" type="number" min="1" max="10" step="1" />
+        </label>
+      </div>
+
+      <div class="grid">
+        <label>
+          Prezzo Biglietto (€)
+          <input id="ticketPrice" type="number" min="1" step="0.5" placeholder="50.00" />
+        </label>
+        <label>
+          Backend Escrow
+          <input id="escrowBackendUrl" type="text" value="http://localhost:3000/api/escrow" />
         </label>
       </div>
 
@@ -89,6 +100,10 @@
         <div>
           <dt>Stato</dt>
           <dd id="status">...</dd>
+        </div>
+        <div>
+          <dt>Escrow (No-Cure)</dt>
+          <dd id="escrowStatus">In standby</dd>
         </div>
         <div>
           <dt>Tab</dt>
