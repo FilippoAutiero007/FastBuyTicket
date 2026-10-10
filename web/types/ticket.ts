@@ -1,5 +1,78 @@
 import { z } from "zod";
 
+export type SupportedCircuit =
+  | "ticketone"
+  | "ticketmaster"
+  | "vivaticket"
+  | "ciaotickets"
+  | "sandbox";
+
+export const URL_CIRCUIT_REGEX = {
+  ticketone: /^https?:\/\/(www\.)?ticketone\.it\/.+/i,
+  ticketmaster: /^https?:\/\/(www\.)?ticketmaster\.it\/.+/i,
+  vivaticket: /^https?:\/\/(www\.)?vivaticket\.com\/.+/i,
+  ciaotickets: /^https?:\/\/(www\.)?ciaotickets\.com\/.+/i,
+  sandbox: /^https?:\/\/.*(sandbox|mock|localhost|fastbuyticket).*/i,
+};
+
+export function detectCircuitFromUrl(url: string): SupportedCircuit | null {
+  if (URL_CIRCUIT_REGEX.ticketone.test(url)) return "ticketone";
+  if (URL_CIRCUIT_REGEX.ticketmaster.test(url)) return "ticketmaster";
+  if (URL_CIRCUIT_REGEX.vivaticket.test(url)) return "vivaticket";
+  if (URL_CIRCUIT_REGEX.ciaotickets.test(url)) return "ciaotickets";
+  if (URL_CIRCUIT_REGEX.sandbox.test(url)) return "sandbox";
+  return null;
+}
+
+export const ConciergeRequestSchema = z.object({
+  eventUrl: z.string().url("Inserisci un link URL valido (es. ticketone.it/event/...)"),
+  circuit: z.enum([
+    "ticketone",
+    "ticketmaster",
+    "vivaticket",
+    "ciaotickets",
+    "sandbox",
+    "auto",
+  ]).default("auto"),
+  sectorPreference: z.enum(["parterre", "tribuna_numerata", "primo_anello", "qualsiasi"]).default("qualsiasi"),
+  quantity: z.number().min(1).max(6).default(2),
+  maxPricePerTicketEur: z.number().min(10).max(500).default(90),
+  buyer: z.object({
+    fullName: z.string().min(2, "Inserisci il nome e cognome completo"),
+    email: z.string().email("Inserisci un indirizzo email valido"),
+    phone: z.string().min(8, "Inserisci un numero di telefono valido per le notifiche WhatsApp/SMS"),
+  }),
+  paymentMethod: z.enum(["apple_pay", "google_pay", "card"]).default("card"),
+});
+
+export type ConciergeRequest = z.infer<typeof ConciergeRequestSchema>;
+
+export interface ConciergeDropBooking {
+  bookingId: string;
+  trackingCode: string;
+  circuit: SupportedCircuit;
+  eventTitle: string;
+  eventUrl: string;
+  sectorPreference: string;
+  quantity: number;
+  maxBudgetEur: number;
+  successFeePercent: number;
+  upfrontFeeEur: 0;
+  buyer: {
+    fullName: string;
+    email: string;
+    phone: string;
+  };
+  stripeHold: {
+    setupIntentId: string;
+    status: "preauthorized_hold" | "ready_for_drop";
+    amountChargedNowEur: 0;
+    clientSecret: string;
+  };
+  status: "armed" | "radar_monitoring" | "secured" | "cancelled";
+  createdAt: string;
+}
+
 export interface LicenseProduct {
   id: string;
   name: string;
