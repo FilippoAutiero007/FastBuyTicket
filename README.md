@@ -1,4 +1,4 @@
-# FastBuyTicket Monorepo
+# FastBuyTicket
 
 Personal Checkout Assistant multi-circuito per l'acquisto prioritario di biglietti ad alta richiesta (concerti, eventi, partite) con architettura modulare e garanzia **No-Cure, No-Pay** basata su Stripe Escrow (Auth & Capture).
 
