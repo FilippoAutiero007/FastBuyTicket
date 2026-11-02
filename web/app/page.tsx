@@ -15,12 +15,59 @@ import {
   Radio,
   AlertCircle,
   CheckCircle,
+  Calendar,
+  MessageSquare,
+  Copy,
+  Check,
+  Clock,
+  ArrowRight,
 } from "lucide-react";
 import {
   ConciergeDropBooking,
   detectCircuitFromUrl,
   SupportedCircuit,
 } from "@/types/ticket";
+
+const CIRCUIT_CONFIG: Record<
+  SupportedCircuit,
+  { label: string; badgeBg: string; badgeText: string; badgeBorder: string; dot: string }
+> = {
+  ticketone: {
+    label: "TicketOne (Ufficiale)",
+    badgeBg: "bg-amber-500/15",
+    badgeText: "text-amber-300",
+    badgeBorder: "border-amber-500/40",
+    dot: "bg-amber-400",
+  },
+  ticketmaster: {
+    label: "Ticketmaster IT",
+    badgeBg: "bg-sky-500/15",
+    badgeText: "text-sky-300",
+    badgeBorder: "border-sky-500/40",
+    dot: "bg-sky-400",
+  },
+  vivaticket: {
+    label: "Vivaticket Circuit",
+    badgeBg: "bg-violet-500/15",
+    badgeText: "text-violet-300",
+    badgeBorder: "border-violet-500/40",
+    dot: "bg-violet-400",
+  },
+  ciaotickets: {
+    label: "Ciaotickets",
+    badgeBg: "bg-orange-500/15",
+    badgeText: "text-orange-300",
+    badgeBorder: "border-orange-500/40",
+    dot: "bg-orange-400",
+  },
+  sandbox: {
+    label: "Mock Sandbox Drop",
+    badgeBg: "bg-emerald-500/15",
+    badgeText: "text-emerald-300",
+    badgeBorder: "border-emerald-500/40",
+    dot: "bg-emerald-400",
+  },
+};
 
 export default function Home() {
   // Mode Switcher: "concierge" (Mobile-first, zero install) or "extension" (Desktop PC)
@@ -45,6 +92,7 @@ export default function Home() {
 
   // Confirmed Concierge Drop
   const [confirmedBooking, setConfirmedBooking] = useState<ConciergeDropBooking | null>(null);
+  const [copiedCode, setCopiedCode] = useState(false);
 
   // Circuit Auto-Detection
   const detectedCircuit: SupportedCircuit | null = eventUrl ? detectCircuitFromUrl(eventUrl) : null;
@@ -58,6 +106,79 @@ export default function Home() {
     }, 1200);
     return () => clearInterval(interval);
   }, [confirmedBooking]);
+
+  // State Persistence across accidental refresh / navigation
+  useEffect(() => {
+    try {
+      const saved = sessionStorage.getItem("fbt_draft_booking");
+      if (saved) {
+        const data = JSON.parse(saved);
+        if (data.eventUrl && !eventUrl) setEventUrl(data.eventUrl);
+        if (data.sectorPreference) setSectorPreference(data.sectorPreference);
+        if (data.quantity) setQuantity(data.quantity);
+        if (data.maxPricePerTicketEur) setMaxPricePerTicketEur(data.maxPricePerTicketEur);
+        if (data.fullName && !fullName) setFullName(data.fullName);
+        if (data.email && !email) setEmail(data.email);
+        if (data.phone && !phone) setPhone(data.phone);
+        if (data.paymentMethod) setPaymentMethod(data.paymentMethod);
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(
+        "fbt_draft_booking",
+        JSON.stringify({
+          eventUrl,
+          sectorPreference,
+          quantity,
+          maxPricePerTicketEur,
+          fullName,
+          email,
+          phone,
+          paymentMethod,
+        })
+      );
+    } catch {
+      // ignore
+    }
+  }, [eventUrl, sectorPreference, quantity, maxPricePerTicketEur, fullName, email, phone, paymentMethod]);
+
+  const handleCopyTracking = (code: string) => {
+    navigator.clipboard.writeText(code);
+    setCopiedCode(true);
+    setTimeout(() => setCopiedCode(false), 2000);
+  };
+
+  const downloadCalendarReminder = (booking: ConciergeDropBooking) => {
+    const title = `FastBuyTicket Drop: ${booking.eventTitle || "Biglietti Concerto"}`;
+    const desc = `Monitoraggio drop attivo per ${booking.quantity}x biglietti su ${booking.circuit.toUpperCase()}. Tracking: ${booking.trackingCode}. Garanzia No-Cure No-Pay (0€ oggi).`;
+    const icsContent = [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "PRODID:-//FastBuyTicket//Drop Assistant//IT",
+      "CALSCALE:GREGORIAN",
+      "BEGIN:VEVENT",
+      `SUMMARY:${title}`,
+      `DESCRIPTION:${desc}`,
+      "STATUS:CONFIRMED",
+      "END:VEVENT",
+      "END:VCALENDAR",
+    ].join("\n");
+
+    const blob = new Blob([icsContent], { type: "text/calendar;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `fastbuyticket-drop-${booking.trackingCode}.ics`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
 
   const setPresetUrl = (circuit: SupportedCircuit) => {
     if (circuit === "ticketone") {
@@ -87,22 +208,25 @@ export default function Home() {
         return;
       }
       try {
-        new URL(eventUrl);
+        const parsed = new URL(/^https?:\/\//i.test(eventUrl) ? eventUrl : `https://${eventUrl}`);
+        if (!parsed.hostname.includes(".")) {
+          throw new Error("Hostname non valido");
+        }
       } catch {
         setErrorMsg("L'indirizzo URL inserito non è valido. Verifica di aver copiato il link per intero.");
         return;
       }
       setCurrentStep(2);
     } else if (currentStep === 2) {
-      if (!fullName.trim() || fullName.length < 3) {
+      if (!fullName.trim() || fullName.trim().length < 3) {
         setErrorMsg("Inserisci il tuo nome e cognome completo.");
         return;
       }
-      if (!email.trim() || !email.includes("@")) {
+      if (!email.trim() || !email.includes("@") || !email.includes(".")) {
         setErrorMsg("Inserisci un'email valida per la conferma d'ordine.");
         return;
       }
-      if (!phone.trim() || phone.length < 8) {
+      if (!phone.trim() || phone.replace(/\D/g, "").length < 8) {
         setErrorMsg("Inserisci un numero di cellulare per ricevere l'avviso WhatsApp/SMS al drop.");
         return;
       }
@@ -245,62 +369,116 @@ export default function Home() {
         <section id="funnel-section" className="scroll-mt-20">
           {activeMode === "concierge" ? (
             /* CONCIERGE FUNNEL (MOBILE-FIRST) */
-            <div className="max-w-2xl mx-auto bg-[#1e293b] border-2 border-indigo-500/50 rounded-3xl p-6 sm:p-8 shadow-[0_0_35px_rgba(99,102,241,0.25)] relative overflow-hidden backdrop-blur-xl">
-              <div className="absolute top-0 right-0 bg-emerald-600 text-white text-[10px] font-bold px-3 py-1 rounded-bl-xl uppercase tracking-wider">
-                0€ Anticipati • No-Cure No-Pay
+            <div className="max-w-2xl mx-auto bg-[#1e293b] border-2 border-indigo-500/50 rounded-3xl p-5 sm:p-8 shadow-[0_0_35px_rgba(99,102,241,0.25)] relative overflow-hidden backdrop-blur-xl">
+              <div className="absolute top-0 right-0 bg-emerald-600 text-white text-[10px] font-bold px-3 py-1 rounded-bl-xl uppercase tracking-wider flex items-center gap-1 shadow-sm">
+                <ShieldCheck className="w-3 h-3" />
+                <span>0€ Anticipati • No-Cure No-Pay</span>
               </div>
 
               {!confirmedBooking ? (
                 <div>
-                  {/* Stepper Progress Bar */}
-                  <div className="flex items-center justify-between pb-6 border-b border-[#334155] mb-6">
-                    <div className="flex items-center gap-3">
-                      <div
-                        className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold ${
-                          currentStep >= 1 ? "bg-indigo-600 text-white" : "bg-slate-800 text-slate-500"
-                        }`}
-                      >
-                        1
+                  {/* Stepper Progress Bar con Micro-Feedback & Stima Temporale */}
+                  <div className="pb-5 border-b border-[#334155] mb-6">
+                    <div className="flex items-center justify-between gap-2 mb-2">
+                      <div className="flex items-center gap-1.5 text-xs font-bold text-white">
+                        <span>Configurazione Drop</span>
                       </div>
-                      <span className={`text-xs font-semibold ${currentStep === 1 ? "text-white" : "text-slate-400"}`}>
-                        Link Concerto
-                      </span>
+                      <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-800/80 border border-slate-700 text-slate-300 text-[10px] font-medium">
+                        <Clock className="w-3 h-3 text-indigo-400 shrink-0" />
+                        <span>Tempo stimato: ~30 sec</span>
+                      </div>
                     </div>
 
-                    <div className="w-8 h-0.5 bg-[#334155]"></div>
-
-                    <div className="flex items-center gap-3">
-                      <div
-                        className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold ${
-                          currentStep >= 2 ? "bg-indigo-600 text-white" : "bg-slate-800 text-slate-500"
+                    <div className="grid grid-cols-3 gap-2 pt-2">
+                      {/* Step 1 Indicator */}
+                      <button
+                        type="button"
+                        onClick={() => currentStep > 1 && setCurrentStep(1)}
+                        className={`text-left p-2 rounded-xl transition-all ${
+                          currentStep === 1
+                            ? "bg-indigo-600/20 border border-indigo-500/60"
+                            : currentStep > 1
+                            ? "bg-slate-800/60 border border-slate-700/60 cursor-pointer hover:border-slate-600"
+                            : "bg-slate-900/40 border border-transparent opacity-60"
                         }`}
                       >
-                        2
+                        <div className="flex items-center gap-1.5">
+                          <span
+                            className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold ${
+                              currentStep >= 1 ? "bg-indigo-600 text-white" : "bg-slate-700 text-slate-400"
+                            }`}
+                          >
+                            1
+                          </span>
+                          <span className={`text-[11px] font-bold truncate ${currentStep === 1 ? "text-white" : "text-slate-400"}`}>
+                            Evento
+                          </span>
+                        </div>
+                      </button>
+
+                      {/* Step 2 Indicator */}
+                      <button
+                        type="button"
+                        onClick={() => currentStep > 2 && setCurrentStep(2)}
+                        className={`text-left p-2 rounded-xl transition-all ${
+                          currentStep === 2
+                            ? "bg-indigo-600/20 border border-indigo-500/60"
+                            : currentStep > 2
+                            ? "bg-slate-800/60 border border-slate-700/60 cursor-pointer hover:border-slate-600"
+                            : "bg-slate-900/40 border border-transparent opacity-60"
+                        }`}
+                      >
+                        <div className="flex items-center gap-1.5">
+                          <span
+                            className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold ${
+                              currentStep >= 2 ? "bg-indigo-600 text-white" : "bg-slate-700 text-slate-400"
+                            }`}
+                          >
+                            2
+                          </span>
+                          <span className={`text-[11px] font-bold truncate ${currentStep === 2 ? "text-white" : "text-slate-400"}`}>
+                            Contatti
+                          </span>
+                        </div>
+                      </button>
+
+                      {/* Step 3 Indicator */}
+                      <div
+                        className={`p-2 rounded-xl transition-all ${
+                          currentStep === 3
+                            ? "bg-emerald-500/20 border border-emerald-500/60"
+                            : "bg-slate-900/40 border border-transparent opacity-60"
+                        }`}
+                      >
+                        <div className="flex items-center gap-1.5">
+                          <span
+                            className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold ${
+                              currentStep === 3 ? "bg-emerald-500 text-slate-950" : "bg-slate-700 text-slate-400"
+                            }`}
+                          >
+                            3
+                          </span>
+                          <span className={`text-[11px] font-bold truncate ${currentStep === 3 ? "text-white" : "text-slate-400"}`}>
+                            Pre-Auth (0€)
+                          </span>
+                        </div>
                       </div>
-                      <span className={`text-xs font-semibold ${currentStep === 2 ? "text-white" : "text-slate-400"}`}>
-                        Avviso Drop
-                      </span>
                     </div>
 
-                    <div className="w-8 h-0.5 bg-[#334155]"></div>
-
-                    <div className="flex items-center gap-3">
+                    {/* Progress Bar Micro-Feedback */}
+                    <div className="w-full bg-slate-800/80 h-1.5 rounded-full overflow-hidden mt-3">
                       <div
-                        className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold ${
-                          currentStep >= 3 ? "bg-emerald-500 text-slate-950" : "bg-slate-800 text-slate-500"
-                        }`}
-                      >
-                        3
-                      </div>
-                      <span className={`text-xs font-semibold ${currentStep === 3 ? "text-white" : "text-slate-400"}`}>
-                        Pre-Auth (0€)
-                      </span>
+                        className="bg-gradient-to-r from-indigo-500 via-sky-400 to-emerald-400 h-full transition-all duration-300 rounded-full"
+                        style={{
+                          width: currentStep === 1 ? "33.3%" : currentStep === 2 ? "66.6%" : "100%",
+                        }}
+                      />
                     </div>
                   </div>
 
                   {errorMsg && (
                     <div className="mb-4 p-3 rounded-xl bg-red-950/60 border border-red-500/50 text-red-200 text-xs flex items-center gap-2">
-                      <AlertCircle className="w-4 h-4 shrink-0" />
+                      <AlertCircle className="w-4 h-4 shrink-0 text-red-400" />
                       <span>{errorMsg}</span>
                     </div>
                   )}
@@ -309,54 +487,78 @@ export default function Home() {
                   {currentStep === 1 && (
                     <form onSubmit={handleNextStep} className="space-y-5">
                       <div>
-                        <label className="block text-xs font-bold text-slate-200 mb-1">
-                          Incolla il link dell&apos;evento (TicketOne / Ticketmaster / Vivaticket) *
-                        </label>
+                        <div className="flex items-center justify-between mb-1">
+                          <label className="block text-xs font-bold text-slate-200">
+                            Incolla il link dell&apos;evento *
+                          </label>
+                          {detectedCircuit && (
+                            <span
+                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold uppercase tracking-wider border ${
+                                CIRCUIT_CONFIG[detectedCircuit].badgeBg
+                              } ${CIRCUIT_CONFIG[detectedCircuit].badgeText} ${
+                                CIRCUIT_CONFIG[detectedCircuit].badgeBorder
+                              }`}
+                            >
+                              <span
+                                className={`w-1.5 h-1.5 rounded-full ${CIRCUIT_CONFIG[detectedCircuit].dot} animate-ping`}
+                              />
+                              <span>{CIRCUIT_CONFIG[detectedCircuit].label}</span>
+                            </span>
+                          )}
+                        </div>
                         <p className="text-[11px] text-[#94a3b8] mb-2">
-                          Ci pensiamo noi ad agganciare la coda e il drop per te all&apos;istante dell&apos;apertura vendite.
+                          Supporto per TicketOne, Ticketmaster, Vivaticket e Sandbox. Ci agganciamo alla coda per te.
                         </p>
+
                         <div className="relative">
                           <input
                             type="url"
                             required
                             value={eventUrl}
-                            onChange={(e) => setEventUrl(e.target.value)}
+                            onChange={(e) => {
+                              setEventUrl(e.target.value);
+                              if (errorMsg) setErrorMsg(null);
+                            }}
                             placeholder="https://www.ticketone.it/event/concerto-..."
-                            className="w-full bg-[#0f172a] border border-[#334155] rounded-xl px-4 py-3 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 pr-24"
+                            className="w-full bg-[#0f172a] border border-[#334155] rounded-xl px-4 py-3.5 text-sm sm:text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-colors"
                           />
-                          {detectedCircuit && (
-                            <span className="absolute right-2.5 top-2.5 px-2 py-0.5 bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 text-[10px] font-bold rounded uppercase">
-                              {detectedCircuit}
-                            </span>
-                          )}
                         </div>
 
-                        {/* Quick Presets for fast testing */}
-                        <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[10px]">
-                          <span className="text-slate-500">Test rapido:</span>
-                          <button
-                            type="button"
-                            onClick={() => setPresetUrl("ticketone")}
-                            className="text-[#38bdf8] hover:underline cursor-pointer"
-                          >
-                            Coldplay (TicketOne)
-                          </button>
-                          <span className="text-slate-600">•</span>
-                          <button
-                            type="button"
-                            onClick={() => setPresetUrl("ticketmaster")}
-                            className="text-[#38bdf8] hover:underline cursor-pointer"
-                          >
-                            Oasis (Ticketmaster)
-                          </button>
-                          <span className="text-slate-600">•</span>
-                          <button
-                            type="button"
-                            onClick={() => setPresetUrl("sandbox")}
-                            className="text-emerald-400 hover:underline cursor-pointer"
-                          >
-                            Mock Sandbox
-                          </button>
+                        {/* Quick Circuit Chips */}
+                        <div className="mt-3">
+                          <span className="text-[10px] text-slate-400 block mb-1.5 font-medium">
+                            Oppure testa subito con un evento di esempio:
+                          </span>
+                          <div className="flex flex-wrap gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setPresetUrl("ticketone")}
+                              className="px-2.5 py-1 rounded-lg bg-[#0f172a] border border-amber-500/30 hover:border-amber-500 text-amber-300 text-[10px] font-semibold transition-colors flex items-center gap-1 cursor-pointer"
+                            >
+                              <span>🎟️ Coldplay (TicketOne)</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setPresetUrl("ticketmaster")}
+                              className="px-2.5 py-1 rounded-lg bg-[#0f172a] border border-sky-500/30 hover:border-sky-500 text-sky-300 text-[10px] font-semibold transition-colors flex items-center gap-1 cursor-pointer"
+                            >
+                              <span>🎫 Oasis (Ticketmaster)</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setPresetUrl("vivaticket")}
+                              className="px-2.5 py-1 rounded-lg bg-[#0f172a] border border-violet-500/30 hover:border-violet-500 text-violet-300 text-[10px] font-semibold transition-colors flex items-center gap-1 cursor-pointer"
+                            >
+                              <span>🎭 Scala (Vivaticket)</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setPresetUrl("sandbox")}
+                              className="px-2.5 py-1 rounded-lg bg-[#0f172a] border border-emerald-500/30 hover:border-emerald-500 text-emerald-300 text-[10px] font-semibold transition-colors flex items-center gap-1 cursor-pointer"
+                            >
+                              <span>⚡ Mock Sandbox</span>
+                            </button>
+                          </div>
                         </div>
                       </div>
 
@@ -372,7 +574,7 @@ export default function Home() {
                                 e.target.value as "qualsiasi" | "parterre" | "tribuna_numerata" | "primo_anello"
                               )
                             }
-                            className="w-full bg-[#0f172a] border border-[#334155] rounded-xl px-3 py-2.5 text-xs text-white focus:outline-none focus:border-indigo-500 cursor-pointer"
+                            className="w-full bg-[#0f172a] border border-[#334155] rounded-xl px-3 py-3 text-sm sm:text-xs text-white focus:outline-none focus:border-indigo-500 cursor-pointer"
                           >
                             <option value="qualsiasi">Qualsiasi posto disponibile (Massima priorità)</option>
                             <option value="parterre">Parterre / Prato</option>
@@ -391,9 +593,9 @@ export default function Home() {
                                 key={num}
                                 type="button"
                                 onClick={() => setQuantity(num)}
-                                className={`flex-1 py-2 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
+                                className={`flex-1 py-2.5 rounded-xl text-xs font-bold border transition-colors cursor-pointer min-h-[44px] flex items-center justify-center ${
                                   quantity === num
-                                    ? "bg-indigo-600 border-indigo-500 text-white"
+                                    ? "bg-indigo-600 border-indigo-500 text-white shadow-sm"
                                     : "bg-[#0f172a] border-[#334155] text-slate-400 hover:text-white"
                                 }`}
                               >
@@ -416,9 +618,9 @@ export default function Home() {
                           step={5}
                           value={maxPricePerTicketEur}
                           onChange={(e) => setMaxPricePerTicketEur(Number(e.target.value))}
-                          className="w-full accent-indigo-500 cursor-pointer"
+                          className="w-full accent-indigo-500 cursor-pointer h-2 bg-slate-700 rounded-lg"
                         />
-                        <div className="flex justify-between text-[10px] text-slate-500 mt-0.5">
+                        <div className="flex justify-between text-[10px] text-slate-500 mt-1">
                           <span>30€</span>
                           <span>100€</span>
                           <span>250€</span>
@@ -427,15 +629,15 @@ export default function Home() {
 
                       <button
                         type="submit"
-                        className="w-full py-3.5 bg-indigo-600 hover:bg-indigo-500 text-white font-bold rounded-xl shadow-[0_0_20px_rgba(99,102,241,0.35)] flex items-center justify-center gap-2 transition-all cursor-pointer text-xs"
+                        className="w-full py-3.5 bg-indigo-600 hover:bg-indigo-500 text-white font-bold rounded-xl shadow-[0_0_20px_rgba(99,102,241,0.35)] flex items-center justify-center gap-2 transition-all cursor-pointer text-xs min-h-[48px] active:scale-[0.99]"
                       >
-                        <span>Continua al punto 2: Recapiti Drop</span>
+                        <span>Continua: Step 2 Recapito Drop</span>
                         <ChevronRight className="w-4 h-4" />
                       </button>
                     </form>
                   )}
 
-                  {/* STEP 2: INSTANT CONTACT */}
+                  {/* STEP 2: INSTANT CONTACT (WITH HTML AUTOCOMPLETE & ERGONOMICS) */}
                   {currentStep === 2 && (
                     <form onSubmit={handleNextStep} className="space-y-4">
                       <div>
@@ -449,15 +651,18 @@ export default function Home() {
 
                       <div>
                         <label className="block text-xs font-semibold text-slate-300 mb-1">
-                          Nome e Cognome *
+                          Nome e Cognome Completo *
                         </label>
                         <input
                           type="text"
                           required
+                          name="fullName"
+                          autoComplete="name"
+                          autoCapitalize="words"
                           value={fullName}
                           onChange={(e) => setFullName(e.target.value)}
                           placeholder="Mario Rossi"
-                          className="w-full bg-[#0f172a] border border-[#334155] rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500"
+                          className="w-full bg-[#0f172a] border border-[#334155] rounded-xl px-3.5 py-3 text-sm sm:text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 min-h-[44px]"
                         />
                       </div>
 
@@ -469,10 +674,13 @@ export default function Home() {
                           <input
                             type="email"
                             required
+                            name="email"
+                            autoComplete="email"
+                            inputMode="email"
                             value={email}
                             onChange={(e) => setEmail(e.target.value)}
                             placeholder="mario.rossi@gmail.com"
-                            className="w-full bg-[#0f172a] border border-[#334155] rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500"
+                            className="w-full bg-[#0f172a] border border-[#334155] rounded-xl px-3.5 py-3 text-sm sm:text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 min-h-[44px]"
                           />
                         </div>
 
@@ -483,10 +691,13 @@ export default function Home() {
                           <input
                             type="tel"
                             required
+                            name="phone"
+                            autoComplete="tel"
+                            inputMode="tel"
                             value={phone}
                             onChange={(e) => setPhone(e.target.value)}
                             placeholder="+39 340 1234567"
-                            className="w-full bg-[#0f172a] border border-[#334155] rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500"
+                            className="w-full bg-[#0f172a] border border-[#334155] rounded-xl px-3.5 py-3 text-sm sm:text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 min-h-[44px]"
                           />
                         </div>
                       </div>
@@ -495,22 +706,22 @@ export default function Home() {
                         <button
                           type="button"
                           onClick={() => setCurrentStep(1)}
-                          className="px-4 py-3 bg-[#0f172a] border border-[#334155] text-slate-400 hover:text-white rounded-xl text-xs font-semibold cursor-pointer"
+                          className="px-4 py-3 bg-[#0f172a] border border-[#334155] text-slate-400 hover:text-white rounded-xl text-xs font-semibold cursor-pointer min-h-[48px]"
                         >
                           Indietro
                         </button>
                         <button
                           type="submit"
-                          className="flex-1 py-3 bg-indigo-600 hover:bg-indigo-500 text-white font-bold rounded-xl shadow-[0_0_20px_rgba(99,102,241,0.35)] flex items-center justify-center gap-2 transition-all cursor-pointer text-xs"
+                          className="flex-1 py-3 bg-indigo-600 hover:bg-indigo-500 text-white font-bold rounded-xl shadow-[0_0_20px_rgba(99,102,241,0.35)] flex items-center justify-center gap-2 transition-all cursor-pointer text-xs min-h-[48px] active:scale-[0.99]"
                         >
-                          <span>Procedi alla Pre-autorizzazione (0,00€)</span>
+                          <span>Procedi: Verifica Garanzia (0,00€)</span>
                           <ChevronRight className="w-4 h-4" />
                         </button>
                       </div>
                     </form>
                   )}
 
-                  {/* STEP 3: PRE-AUTH (0,00€ ADDEBITATI OGGI) */}
+                  {/* STEP 3: PRE-AUTH & TRUST SUMMARY CARD */}
                   {currentStep === 3 && (
                     <form onSubmit={handleCompleteConciergeHold} className="space-y-5">
                       <div>
@@ -518,74 +729,86 @@ export default function Home() {
                           Pre-autorizzazione di garanzia (0,00€ addebitati oggi)
                         </h4>
                         <p className="text-xs text-[#94a3b8]">
-                          Nessun importo verrà prelevato fino a quando il checkout del biglietto non sarà confermato al 100%. Se i biglietti terminano, decade a costo zero.
+                          Nessun importo viene prelevato fino all&apos;avvenuto acquisto. Se l&apos;evento risulta sold-out, decade automaticamente a costo zero.
                         </p>
                       </div>
 
                       {/* Payment Method Selector */}
                       <div>
                         <label className="block text-xs font-semibold text-slate-300 mb-2">
-                          Seleziona metodo per Stripe Hold:
+                          Seleziona metodo per Stripe SetupIntent:
                         </label>
                         <div className="grid grid-cols-3 gap-2">
                           <button
                             type="button"
                             onClick={() => setPaymentMethod("card")}
-                            className={`p-2.5 rounded-xl border text-xs font-medium flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                            className={`p-3 rounded-xl border text-xs font-medium flex items-center justify-center gap-1.5 transition-all cursor-pointer min-h-[46px] ${
                               paymentMethod === "card"
-                                ? "bg-indigo-600/20 border-indigo-500 text-white font-bold"
+                                ? "bg-indigo-600/20 border-indigo-500 text-white font-bold ring-1 ring-indigo-500"
                                 : "bg-[#0f172a] border-[#334155] text-slate-400 hover:text-white"
                             }`}
                           >
-                            <CreditCard className="w-3.5 h-3.5 text-indigo-400" />
+                            <CreditCard className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
                             <span>Carta</span>
                           </button>
 
                           <button
                             type="button"
                             onClick={() => setPaymentMethod("apple_pay")}
-                            className={`p-2.5 rounded-xl border text-xs font-medium flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                            className={`p-3 rounded-xl border text-xs font-medium flex items-center justify-center gap-1.5 transition-all cursor-pointer min-h-[46px] ${
                               paymentMethod === "apple_pay"
-                                ? "bg-indigo-600/20 border-indigo-500 text-white font-bold"
+                                ? "bg-indigo-600/20 border-indigo-500 text-white font-bold ring-1 ring-indigo-500"
                                 : "bg-[#0f172a] border-[#334155] text-slate-400 hover:text-white"
                             }`}
                           >
-                            <Smartphone className="w-3.5 h-3.5 text-[#38bdf8]" />
+                            <Smartphone className="w-3.5 h-3.5 text-[#38bdf8] shrink-0" />
                             <span>Apple Pay</span>
                           </button>
 
                           <button
                             type="button"
                             onClick={() => setPaymentMethod("google_pay")}
-                            className={`p-2.5 rounded-xl border text-xs font-medium flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                            className={`p-3 rounded-xl border text-xs font-medium flex items-center justify-center gap-1.5 transition-all cursor-pointer min-h-[46px] ${
                               paymentMethod === "google_pay"
-                                ? "bg-indigo-600/20 border-indigo-500 text-white font-bold"
+                                ? "bg-indigo-600/20 border-indigo-500 text-white font-bold ring-1 ring-indigo-500"
                                 : "bg-[#0f172a] border-[#334155] text-slate-400 hover:text-white"
                             }`}
                           >
-                            <Zap className="w-3.5 h-3.5 text-amber-400" />
+                            <Zap className="w-3.5 h-3.5 text-amber-400 shrink-0" />
                             <span>Google Pay</span>
                           </button>
                         </div>
                       </div>
 
-                      {/* Transparent Summary Table */}
-                      <div className="bg-[#0f172a] border border-[#334155] rounded-xl p-3.5 space-y-2 text-xs">
-                        <div className="flex justify-between items-center text-slate-400">
-                          <span>Addebito iniziale oggi:</span>
-                          <span className="font-bold text-emerald-400 text-sm">€ 0,00</span>
+                      {/* BREAKDOWN DI FIDUCIA (TRUST SUMMARY CARD) */}
+                      <div className="bg-[#0f172a] border-2 border-emerald-500/40 rounded-2xl p-4 space-y-3 text-xs shadow-inner">
+                        <div className="flex items-center justify-between pb-2 border-b border-[#334155]/80">
+                          <span className="font-bold text-white text-sm">Addebito Immediato Oggi:</span>
+                          <span className="font-mono font-black text-emerald-400 text-base bg-emerald-500/10 px-2.5 py-0.5 rounded-lg border border-emerald-500/30">
+                            € 0,00
+                          </span>
                         </div>
-                        <div className="flex justify-between items-center text-slate-400">
-                          <span>Biglietti richiesti:</span>
-                          <span className="text-white font-medium">{quantity}x (max €{maxPricePerTicketEur}/cad)</span>
+
+                        <div className="space-y-1.5 text-slate-300 text-[11px]">
+                          <div className="flex justify-between items-center">
+                            <span className="text-slate-400">Biglietti configurati:</span>
+                            <span className="font-semibold text-white">
+                              {quantity}x ({sectorPreference}) • max €{maxPricePerTicketEur}/cad
+                            </span>
+                          </div>
+                          <div className="flex justify-between items-center">
+                            <span className="text-slate-400">Costo effettivo del biglietto:</span>
+                            <span className="font-medium text-slate-200">Prezzo nominale del circuito (solo al drop)</span>
+                          </div>
+                          <div className="flex justify-between items-center">
+                            <span className="text-slate-400">Commissione Concierge FastBuyTicket:</span>
+                            <span className="font-bold text-[#38bdf8]">12% solo a biglietto ottenuto (No-Cure No-Pay)</span>
+                          </div>
                         </div>
-                        <div className="flex justify-between items-center text-slate-400">
-                          <span>Commissione FastBuyTicket (Solo se acquistati):</span>
-                          <span className="text-[#38bdf8] font-medium">12% Success-Fee</span>
-                        </div>
-                        <div className="pt-2 border-t border-[#334155]/60 flex justify-between items-center text-slate-300 font-semibold text-[11px]">
-                          <span>Esito negativo (sold out):</span>
-                          <span className="text-emerald-400">0,00€ addebitati (Nessun costo)</span>
+
+                        <div className="pt-2 border-t border-[#334155]/60 flex items-center gap-2 text-emerald-400 text-[11px] font-semibold">
+                          <CheckCircle className="w-4 h-4 shrink-0" />
+                          <span>Se il drop va sold-out: 0,00€ addebitati e sblocco immediato senza penali.</span>
                         </div>
                       </div>
 
@@ -593,19 +816,19 @@ export default function Home() {
                         <button
                           type="button"
                           onClick={() => setCurrentStep(2)}
-                          className="px-4 py-3.5 bg-[#0f172a] border border-[#334155] text-slate-400 hover:text-white rounded-xl text-xs font-semibold cursor-pointer"
+                          className="px-4 py-3.5 bg-[#0f172a] border border-[#334155] text-slate-400 hover:text-white rounded-xl text-xs font-semibold cursor-pointer min-h-[48px]"
                         >
                           Indietro
                         </button>
                         <button
                           type="submit"
                           disabled={isSubmitting}
-                          className="flex-1 py-3.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl shadow-[0_0_20px_rgba(16,185,129,0.35)] flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-50 text-xs"
+                          className="flex-1 py-3.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl shadow-[0_0_20px_rgba(16,185,129,0.35)] flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-50 text-xs min-h-[48px] active:scale-[0.99]"
                         >
                           {isSubmitting ? (
                             <>
                               <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
-                              <span>Connessione a Stripe Sicura in corso...</span>
+                              <span>Connessione protetta con Stripe...</span>
                             </>
                           ) : (
                             <>
@@ -616,46 +839,58 @@ export default function Home() {
                         </button>
                       </div>
 
-                      <div className="text-center text-[10px] text-slate-500 flex items-center justify-center gap-1.5">
+                      <div className="text-center text-[10px] text-slate-400 flex items-center justify-center gap-1.5">
                         <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
-                        <span>Crittografia Stripe 256-bit • SetupIntent senza addebito immediato</span>
+                        <span>Crittografia TLS 256-bit • Stripe SetupIntent conforme SCA 3D Secure</span>
                       </div>
                     </form>
                   )}
                 </div>
               ) : (
-                /* LIVE RADAR ACTIVE CONFIRMATION SCREEN */
+                /* LIVE RADAR ACTIVE CONFIRMATION SCREEN CON AZIONI AD ALTO VALORE */
                 <div className="space-y-6">
-                  <div className="bg-emerald-500/10 border border-emerald-500/30 rounded-2xl p-4 text-center space-y-2">
-                    <div className="w-10 h-10 bg-emerald-500/20 text-emerald-400 rounded-full flex items-center justify-center mx-auto">
-                      <CheckCircle className="w-6 h-6" />
+                  <div className="bg-emerald-500/10 border border-emerald-500/30 rounded-2xl p-5 text-center space-y-2">
+                    <div className="w-12 h-12 bg-emerald-500/20 text-emerald-400 rounded-full flex items-center justify-center mx-auto shadow-[0_0_15px_rgba(16,185,129,0.2)]">
+                      <CheckCircle className="w-7 h-7" />
                     </div>
                     <h3 className="text-lg font-bold text-white">Assistente Drop Armato con Successo!</h3>
-                    <p className="text-xs text-slate-300">
-                      Ottimo lavoro, {confirmedBooking.buyer.fullName}. Il nostro server è sincronizzato e pronto a colpire la coda al millisecondo esatto.
+                    <p className="text-xs text-slate-300 max-w-md mx-auto">
+                      Ottimo lavoro, <strong>{confirmedBooking.buyer.fullName}</strong>. Il nostro worker cloud è sincronizzato e pronto a colpire la coda al millisecondo esatto.
                     </p>
                   </div>
 
                   {/* Booking Radar Card */}
-                  <div className="bg-[#0f172a] border border-indigo-500/40 rounded-xl p-4 space-y-3 text-xs">
-                    <div className="flex items-center justify-between pb-2 border-b border-[#334155]/60">
+                  <div className="bg-[#0f172a] border border-indigo-500/40 rounded-2xl p-4 sm:p-5 space-y-3.5 text-xs">
+                    <div className="flex items-center justify-between pb-3 border-b border-[#334155]/60">
                       <span className="text-slate-400 font-semibold">Codice di Monitoraggio:</span>
-                      <span className="font-mono text-indigo-400 font-bold bg-indigo-950/60 px-2 py-0.5 rounded border border-indigo-500/30">
-                        {confirmedBooking.trackingCode}
-                      </span>
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono text-indigo-400 font-bold bg-indigo-950/60 px-2.5 py-1 rounded-lg border border-indigo-500/30">
+                          {confirmedBooking.trackingCode}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleCopyTracking(confirmedBooking.trackingCode)}
+                          className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition-colors cursor-pointer"
+                          title="Copia codice"
+                        >
+                          {copiedCode ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                        </button>
+                      </div>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-2 text-[11px]">
+                    <div className="grid grid-cols-2 gap-2.5 text-[11px]">
                       <div>
-                        <span className="text-slate-500 block">Circuito:</span>
+                        <span className="text-slate-500 block">Circuito Monitorato:</span>
                         <span className="text-white font-bold uppercase">{confirmedBooking.circuit}</span>
                       </div>
                       <div>
                         <span className="text-slate-500 block">Biglietti / Settore:</span>
-                        <span className="text-white font-bold">{confirmedBooking.quantity}x • {confirmedBooking.sectorPreference}</span>
+                        <span className="text-white font-bold">
+                          {confirmedBooking.quantity}x • {confirmedBooking.sectorPreference}
+                        </span>
                       </div>
                       <div>
-                        <span className="text-slate-500 block">Plafond Max:</span>
+                        <span className="text-slate-500 block">Plafond Massimale:</span>
                         <span className="text-white font-bold">€{confirmedBooking.maxBudgetEur},00</span>
                       </div>
                       <div>
@@ -665,21 +900,48 @@ export default function Home() {
                     </div>
 
                     {/* Radar Pulse Monitor */}
-                    <div className="bg-[#182234] border border-[#334155] rounded-lg p-3 flex items-center justify-between">
+                    <div className="bg-[#182234] border border-[#334155] rounded-xl p-3 flex items-center justify-between">
                       <div className="flex items-center gap-2">
                         <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping"></span>
-                        <span className="text-xs text-white font-semibold">Web Worker in Ascolto</span>
+                        <span className="text-xs text-white font-semibold">Web Worker Cloud in Ascolto</span>
                       </div>
                       <div className="text-[11px] font-mono text-[#38bdf8]">
-                        Ping: {radarPings} check eseguiti
+                        Ping: {radarPings} verifiche
                       </div>
                     </div>
                   </div>
 
-                  <div className="flex justify-between items-center text-xs">
+                  {/* AZIONI RAPIDE POST-BOOKING */}
+                  <div className="grid sm:grid-cols-2 gap-2.5">
                     <button
                       type="button"
-                      onClick={() => setConfirmedBooking(null)}
+                      onClick={() => downloadCalendarReminder(confirmedBooking)}
+                      className="p-3 bg-indigo-600/20 hover:bg-indigo-600/30 border border-indigo-500/40 rounded-xl text-xs font-semibold text-white flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                    >
+                      <Calendar className="w-4 h-4 text-indigo-400" />
+                      <span>Salva nel Calendario (.ics)</span>
+                    </button>
+
+                    <a
+                      href={`https://wa.me/?text=${encodeURIComponent(
+                        `FastBuyTicket: Monitoraggio drop attivato per il concerto. Codice tracking: ${confirmedBooking.trackingCode}. Modello No-Cure No-Pay (0€ oggi)!`
+                      )}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="p-3 bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 rounded-xl text-xs font-semibold text-emerald-300 flex items-center justify-center gap-2 transition-colors cursor-pointer text-center"
+                    >
+                      <MessageSquare className="w-4 h-4 text-emerald-400" />
+                      <span>Avvisa su WhatsApp</span>
+                    </a>
+                  </div>
+
+                  <div className="flex justify-between items-center text-xs pt-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setConfirmedBooking(null);
+                        setCurrentStep(1);
+                      }}
                       className="text-slate-400 hover:text-white underline cursor-pointer"
                     >
                       Configura un altro concerto
@@ -882,15 +1144,44 @@ export default function Home() {
         </section>
       </main>
 
-      {/* 8. MOBILE STICKY BOTTOM BAR (HIGH CRO) */}
-      <div className="fixed bottom-0 left-0 right-0 z-40 bg-[#0f172a]/95 backdrop-blur-md border-t border-[#334155] p-3 sm:hidden">
-        <button
-          onClick={scrollToFunnel}
-          className="w-full py-3 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl text-xs flex items-center justify-center gap-2 shadow-[0_0_15px_rgba(16,185,129,0.35)] cursor-pointer"
-        >
-          <Lock className="w-3.5 h-3.5" />
-          <span>Blocca il tuo Drop a 0€ di anticipo</span>
-        </button>
+      {/* 8. MOBILE STICKY BOTTOM BAR ERGONOMICA (HIGH CRO & SAFE AREA SAFE) */}
+      <div className="fixed bottom-0 left-0 right-0 z-40 bg-[#0f172a]/95 backdrop-blur-md border-t border-[#334155] p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] sm:hidden shadow-[0_-8px_20px_rgba(0,0,0,0.4)]">
+        {!confirmedBooking ? (
+          <button
+            onClick={() => {
+              if (currentStep === 1 && !eventUrl.trim()) {
+                scrollToFunnel();
+              } else if (currentStep === 1) {
+                handleNextStep();
+                scrollToFunnel();
+              } else if (currentStep === 2) {
+                handleNextStep();
+                scrollToFunnel();
+              } else {
+                scrollToFunnel();
+              }
+            }}
+            className="w-full py-3.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold rounded-xl text-xs flex items-center justify-center gap-2 shadow-[0_0_15px_rgba(16,185,129,0.35)] cursor-pointer active:scale-[0.99] transition-transform min-h-[48px]"
+          >
+            <Lock className="w-3.5 h-3.5" />
+            <span>
+              {currentStep === 1
+                ? "Continua: Dati Contatto (0€)"
+                : currentStep === 2
+                ? "Procedi: Verifica 0,00€"
+                : "🎯 Attiva Drop a 0€ di anticipo"}
+            </span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </button>
+        ) : (
+          <button
+            onClick={scrollToFunnel}
+            className="w-full py-3.5 bg-indigo-600 hover:bg-indigo-500 text-white font-bold rounded-xl text-xs flex items-center justify-center gap-2 shadow-[0_0_15px_rgba(99,102,241,0.35)] cursor-pointer min-h-[48px]"
+          >
+            <Radio className="w-3.5 h-3.5 text-emerald-300 animate-pulse" />
+            <span>Vedi Radar Drop ({confirmedBooking.trackingCode})</span>
+          </button>
+        )}
       </div>
 
       {/* 9. FOOTER */}

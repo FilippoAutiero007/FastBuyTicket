@@ -9,18 +9,21 @@ export type SupportedCircuit =
 
 export const URL_CIRCUIT_REGEX = {
   ticketone: /^https?:\/\/(www\.)?ticketone\.it\/.+/i,
-  ticketmaster: /^https?:\/\/(www\.)?ticketmaster\.it\/.+/i,
-  vivaticket: /^https?:\/\/(www\.)?vivaticket\.com\/.+/i,
+  ticketmaster: /^https?:\/\/(www\.)?ticketmaster\.(it|com)\/.+/i,
+  vivaticket: /^https?:\/\/(www\.)?vivaticket\.(com|it)\/.+/i,
   ciaotickets: /^https?:\/\/(www\.)?ciaotickets\.com\/.+/i,
   sandbox: /^https?:\/\/.*(sandbox|mock|localhost|fastbuyticket).*/i,
 };
 
 export function detectCircuitFromUrl(url: string): SupportedCircuit | null {
-  if (URL_CIRCUIT_REGEX.ticketone.test(url)) return "ticketone";
-  if (URL_CIRCUIT_REGEX.ticketmaster.test(url)) return "ticketmaster";
-  if (URL_CIRCUIT_REGEX.vivaticket.test(url)) return "vivaticket";
-  if (URL_CIRCUIT_REGEX.ciaotickets.test(url)) return "ciaotickets";
-  if (URL_CIRCUIT_REGEX.sandbox.test(url)) return "sandbox";
+  if (!url) return null;
+  const trimmed = url.trim();
+  const normalized = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+  if (URL_CIRCUIT_REGEX.ticketone.test(normalized) || /ticketone\.it/i.test(normalized)) return "ticketone";
+  if (URL_CIRCUIT_REGEX.ticketmaster.test(normalized) || /ticketmaster\.(it|com)/i.test(normalized)) return "ticketmaster";
+  if (URL_CIRCUIT_REGEX.vivaticket.test(normalized) || /vivaticket\.(com|it)/i.test(normalized)) return "vivaticket";
+  if (URL_CIRCUIT_REGEX.ciaotickets.test(normalized) || /ciaotickets\.com/i.test(normalized)) return "ciaotickets";
+  if (URL_CIRCUIT_REGEX.sandbox.test(normalized) || /sandbox|mock|fastbuyticket/i.test(normalized)) return "sandbox";
   return null;
 }
 
