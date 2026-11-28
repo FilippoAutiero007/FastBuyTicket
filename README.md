@@ -1,5 +1,14 @@
 # FastBuyTicket
 
+> **Status: Discontinued / Archived**
+>
+> **Why this project was abandoned:**
+> - **Legal restrictions:** Reselling event tickets for profit outside authorized primary channels is illegal in Italy (Law 232/2016, secondary ticketing regulations).
+> - **Payment & platform constraints:** Automated ticket purchasing conflicts with ticketing platforms' anti-bot protections and Stripe's acceptable-use / refund fee model (non-refundable processing fees on failed/refunded orders).
+> - **Purpose of this archive:** Preserved strictly for educational and architectural reference (Next.js App Router, Stripe Auth & Capture, Manifest V3 extension, and local mock sandbox).
+
+---
+
 Multi-circuit Personal Checkout Assistant for high-demand ticket purchases (concerts, events, matches) with a modular architecture and a **No-Cure, No-Pay** model backed by Stripe Escrow (Auth & Capture).
 
 ---
